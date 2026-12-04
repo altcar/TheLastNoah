@@ -346,8 +346,8 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
 
     private String extractId(String str) {
         if (str == null) return "";
-        if (str.length() > 32) return str.substring(32);
-        return str;
+        int lastSeparator = Math.max(str.lastIndexOf('/'), str.lastIndexOf('='));
+        return str.substring(lastSeparator + 1);
     }
 
     private String proxyUrl(String url) {

@@ -229,6 +229,21 @@ public class ChannelActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (forYouList != null && forYouAdapter != null) {
+            for (int i = 0; i < forYouList.getChildCount(); i++) {
+                forYouAdapter.resetImageView(forYouList.getChildAt(i));
+            }
+        }
+        if (videosList != null && videosAdapter != null) {
+            for (int i = 0; i < videosList.getChildCount(); i++) {
+                videosAdapter.resetImageView(videosList.getChildAt(i));
+            }
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (forYouAdapter != null) {

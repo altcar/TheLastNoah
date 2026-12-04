@@ -36,6 +36,9 @@ public class ImageLoader {
     private static final Hashtable<String, Bitmap> memoryCache = new Hashtable<String, Bitmap>();
     private static final LinkedList<String> cacheHistory = new LinkedList<String>();
     private static final Hashtable<String, ImageTask> pendingTasks = new Hashtable<String, ImageTask>();
+    private static final Hashtable<String, Long> failedUrls = new Hashtable<String, Long>();
+    private static final int MAX_FAILED_CACHE_SIZE = 64;
+    private static final long FAILED_URL_TTL = 5L * 60L * 1000L;
 
     private static final int MAX_CACHE_SIZE = 32;
     private static final long MAX_CACHE_BYTES = Math.max(4L * 1024L * 1024L, Runtime.getRuntime().maxMemory() / 6);
@@ -220,6 +223,7 @@ public class ImageLoader {
                             }
                         }
                     } else {
+                        markUrlFailed(url);
                         for (int i = 0; i < pendingList.size(); i++) {
                             ImageRequest req = pendingList.get(i);
                             if (req.callback != null) {
@@ -272,7 +276,10 @@ public class ImageLoader {
      * @param maxDim Maximum width/height of the decoded bitmap in pixels
      */
     private static synchronized void loadImage(final String url, final ImageView imageView, final boolean useCache, final ImageLoaderCallback callback, final int maxDim) {
-        if (url == null || url.length() == 0) {
+        if (url == null || url.length() == 0 || isUrlFailed(url)) {
+            if (imageView != null) {
+                cancelLoad(imageView);
+            }
             if (callback != null) {
                 uiHandler.post(new Runnable() {
                     @Override
@@ -284,6 +291,10 @@ public class ImageLoader {
             return;
         }
         if (imageView != null) {
+            Object prevTag = imageView.getTag();
+            if (prevTag instanceof String && !url.equals(prevTag)) {
+                cancelLoad(imageView);
+            }
             imageView.setTag(url);
         }
         if (useCache && memoryCache.containsKey(url)) {
@@ -420,6 +431,23 @@ public class ImageLoader {
             cacheBytes += bitmapSize(bmp);
             trimCache();
         }
+    }
+
+    private static synchronized boolean isUrlFailed(String url) {
+        Long failedAt = failedUrls.get(url);
+        if (failedAt == null) return false;
+        if (System.currentTimeMillis() - failedAt > FAILED_URL_TTL) {
+            failedUrls.remove(url);
+            return false;
+        }
+        return true;
+    }
+
+    private static synchronized void markUrlFailed(String url) {
+        if (failedUrls.size() >= MAX_FAILED_CACHE_SIZE) {
+            failedUrls.clear();
+        }
+        failedUrls.put(url, System.currentTimeMillis());
     }
 
     private static void trimCache() {
@@ -606,6 +634,7 @@ public class ImageLoader {
         synchronized (ImageLoader.class) {
             memoryCache.clear();
             cacheHistory.clear();
+            failedUrls.clear();
             cacheBytes = 0;
         }
         System.gc();

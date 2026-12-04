@@ -1182,6 +1182,8 @@ public class VideoActivity extends Activity {
         super.onStop();
         isActivityStopped = true;
         cancelVideoTimeout(); // Cancel active buffer timeouts so they don't fire in the background
+        scrollHandler.removeCallbacks(scrollCheckRunnable);
+        releaseImageViews();
 
         if (videoView != null && videoUrl != null) {
             videoView.stopPlayback();
@@ -1196,6 +1198,12 @@ public class VideoActivity extends Activity {
         super.onResume();
         if (video != null) {
             setupAuthUI();
+            if (!videoPlaying && thumbnail != null) {
+                ImageLoader.loadImage(video.thumbnail, thumbnail, false);
+            }
+            if (channelThumbnail != null) {
+                ImageLoader.loadImage(video.channelThumbnail, channelThumbnail, false);
+            }
         }
         if (videoUrl != null && !config.isUseExternalPlayer()) {
             if (config.isStreamPlayback() || VideoStorage.isCachedVideoPath(this, videoUrl)) {
@@ -1211,6 +1219,10 @@ public class VideoActivity extends Activity {
                 }
             }
         }
+        lastScrollY = -1;
+        lastTabsScrollY = -1;
+        scrollHandler.removeCallbacks(scrollCheckRunnable);
+        scrollHandler.post(scrollCheckRunnable);
         if (relatedLoaded || commentsLoaded) {
             checkVisibleItems();
         }

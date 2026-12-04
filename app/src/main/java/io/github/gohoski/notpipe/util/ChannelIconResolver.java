@@ -67,24 +67,44 @@ public class ChannelIconResolver {
      * @param resolveListener optional listener notified when a fallback fetch completes
      */
     public static void loadInto(final ImageView view, final String channelId, final String thumbnailUrl, final OnIconResolvedListener resolveListener) {
-        String url = thumbnailUrl;
-        if (channelId != null && channelId.length() > 0) {
-            String resolved = getResolved(channelId);
-            if (FAILED.equals(resolved)) return;
-            if (resolved != null) url = resolved;
-        }
-        if (url == null || url.length() == 0) {
-            requestFallback(channelId, resolveListener);
-        } else {
-            ImageLoader.loadAvatar(url, view, new ImageLoader.ImageLoaderCallback() {
+        final boolean hasDirectUrl = thumbnailUrl != null && thumbnailUrl.length() > 0;
+        final String cachedResolved = (channelId != null && channelId.length() > 0) ? getResolved(channelId) : null;
+
+        if (hasDirectUrl) {
+            ImageLoader.loadAvatar(thumbnailUrl, view, new ImageLoader.ImageLoaderCallback() {
                 @Override
                 public void onFail() {
-                    if (getResolved(channelId) == null) {
+                    if (channelId == null || channelId.length() == 0) return;
+                    String currentResolved = getResolved(channelId);
+                    if (FAILED.equals(currentResolved)) return;
+                    if (currentResolved != null && !currentResolved.equals(thumbnailUrl)) {
+                        loadCachedResolved(view, channelId, currentResolved, resolveListener);
+                    } else {
+                        if (thumbnailUrl.equals(currentResolved)) {
+                            resolvedChannelIcons.remove(channelId);
+                        }
                         requestFallback(channelId, resolveListener);
                     }
                 }
             });
+        } else if (cachedResolved != null) {
+            if (FAILED.equals(cachedResolved)) return;
+            loadCachedResolved(view, channelId, cachedResolved, resolveListener);
+        } else {
+            requestFallback(channelId, resolveListener);
         }
+    }
+
+    private static void loadCachedResolved(final ImageView view, final String channelId, final String resolvedUrl, final OnIconResolvedListener resolveListener) {
+        ImageLoader.loadAvatar(resolvedUrl, view, new ImageLoader.ImageLoaderCallback() {
+            @Override
+            public void onFail() {
+                if (channelId != null && resolvedUrl.equals(getResolved(channelId))) {
+                    resolvedChannelIcons.remove(channelId);
+                }
+                requestFallback(channelId, resolveListener);
+            }
+        });
     }
 
     /**
