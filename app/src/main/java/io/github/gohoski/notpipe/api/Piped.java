@@ -81,6 +81,10 @@ class Piped implements Metadata, VideoStream {
         } return s;
     }
 
+    private static String urlForChannel(String u) {
+        return (u != null && u.length() > 9) ? u.substring(9) : "";
+    }
+
     @Override
     public Video getVideo(String id) throws IOException {
         HttpRequest req = new HttpRequest(baseUrl, "/streams/" + id);
@@ -95,13 +99,19 @@ class Piped implements Metadata, VideoStream {
         List<VideoInfo> related = new ArrayList<VideoInfo>();
         JSONArray arr = json.getArray("relatedStreams");
         for (int i = 0; i < arr.size(); i++) {
-            JSONObject j = arr.getObject(i);
-            String videoId = j.getString("url").substring(9);
-            related.add(new VideoInfo(videoId, j.getString("title"),
-                    proxyUrl + "/vi/" + videoId + "/mqdefault.jpg?host=i.ytimg.com&rewrite=false", j.getString("uploaderName"),
-                    Utils.parseUrl(proxyUrl, replaceAll(j.getString("uploaderAvatar"), "-no-rw?host=", "-no-rj?host=") + "&rewrite=false"),
-                    j.getString("uploaderUrl").substring(9), Utils.formatDuration(j.getInt("duration")),
-                    j.getLong("views"), new Date(j.getLong("uploaded"))));
+            try {
+                JSONObject j = arr.getObject(i);
+                String url = j.getString("url", "");
+                if (url.length() < 9) continue;
+                String videoId = url.substring(9);
+                String title = j.getString("title", "");
+                if (title.length() == 0) continue;
+                related.add(new VideoInfo(videoId, title,
+                        proxyUrl + "/vi/" + videoId + "/mqdefault.jpg?host=i.ytimg.com&rewrite=false", j.getString("uploaderName", ""),
+                        Utils.parseUrl(proxyUrl, replaceAll(j.getString("uploaderAvatar", ""), "-no-rw?host=", "-no-rj?host=") + "&rewrite=false"),
+                        urlForChannel(j.getString("uploaderUrl", "")), Utils.formatDuration(j.getInt("duration", -1)),
+                        j.getLong("views", 0), new Date(j.getLong("uploaded", 0))));
+            } catch (Exception e) { /* skip a malformed related video */ }
         }
         JSONArray videoStreams = json.getArray("videoStreams");
         return new Video(id, json.getString("title"), proxyUrl + "/vi/" + id + "/mqdefault.jpg?host=i.ytimg.com&rewrite=false",
@@ -138,13 +148,19 @@ class Piped implements Metadata, VideoStream {
         List<VideoInfo> related = new ArrayList<VideoInfo>();
         JSONArray arr = json.getArray("relatedStreams");
         for (int i = 0; i < arr.size(); i++) {
-            JSONObject j = arr.getObject(i);
-            String videoId = j.getString("url").substring(9);
-            related.add(new VideoInfo(videoId, j.getString("title"),
-                    proxyUrl + "/vi/" + videoId + "/mqdefault.jpg?host=i.ytimg.com&rewrite=false", j.getString("uploaderName"),
-                    Utils.parseUrl(proxyUrl, replaceAll(j.getString("uploaderAvatar"), "-no-rw?host=", "-no-rj?host=") + "&rewrite=false"),
-                    j.getString("uploaderUrl").substring(9), Utils.formatDuration(j.getInt("duration")),
-                    j.getLong("views"), new Date(j.getLong("uploaded"))));
+            try {
+                JSONObject j = arr.getObject(i);
+                String url = j.getString("url", "");
+                if (url.length() < 9) continue;
+                String videoId = url.substring(9);
+                String title = j.getString("title", "");
+                if (title.length() == 0) continue;
+                related.add(new VideoInfo(videoId, title,
+                        proxyUrl + "/vi/" + videoId + "/mqdefault.jpg?host=i.ytimg.com&rewrite=false", j.getString("uploaderName", ""),
+                        Utils.parseUrl(proxyUrl, replaceAll(j.getString("uploaderAvatar", ""), "-no-rw?host=", "-no-rj?host=") + "&rewrite=false"),
+                        urlForChannel(j.getString("uploaderUrl", "")), Utils.formatDuration(j.getInt("duration", -1)),
+                        j.getLong("views", 0), new Date(j.getLong("uploaded", 0))));
+            } catch (Exception e) { /* skip a malformed related video */ }
         }
         return related;
     }

@@ -156,6 +156,10 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
         if (remoteQuery != null && !remoteQuery.trim().isEmpty()) {
             searchQuery.setText(remoteQuery.trim());
             try { searchQuery.setSelection(remoteQuery.trim().length()); } catch (Exception e) {}
+            // Actually run the search (remote-controlled from the phone website)
+            searchBtn.post(new Runnable() {
+                @Override public void run() { searchBtn.performClick(); }
+            });
         }
 
         searchQuery.addTextChangedListener(new TextWatcher() {

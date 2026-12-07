@@ -180,14 +180,10 @@ public class Config {
      * when all instance lists are empty.
      */
     public void applyDefaults() {
-        // Working public Invidious instances (HTTPS only — required on Android 9+).
-        invidiousInstances.add("https://yt.chocolatemoo53.com");
-        invidiousInstances.add("https://inv.nadeko.net");
-        invidiousInstances.add("https://invidious.tiekoetter.com");
-        invidiousInstances.add("https://invidious.nerdvpn.de");
-        // Working Piped instances (HTTPS only)
-        pipedInstances.add("https://pipedapi.kavin.rocks,https://pipedapi.kavin.rocks");
-        pipedInstances.add("https://pipedapi.tokhmi.xyz,https://pipedapi.tokhmi.xyz");
+        // Self-hosted instances on the LAN (plain HTTP — works on API 10-13).
+        // Invidious at http://<this-pc>:3000 (search/metadata; playback needs companion)
+        // Piped at http://<this-pc>:3001 with video proxy at :3003 (search + playback)
+        pipedInstances.add("http://192.168.1.146:3001,http://192.168.1.146:3003");
         // Disable the old cleartext instance-list URL (Android 9+ blocks HTTP).
         updateInstancesFromUrl = false;
         updateFrequency = 1;

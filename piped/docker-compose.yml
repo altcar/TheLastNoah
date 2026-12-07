@@ -1,0 +1,29 @@
+services:
+  piped:
+    image: 1337kavin/piped:latest
+    restart: unless-stopped
+    volumes:
+      - ./config/config.properties:/app/config.properties:ro
+    depends_on:
+      - postgres
+    ports:
+      - "3001:8080"
+
+  piped-proxy:
+    image: 1337kavin/piped-proxy:latest
+    restart: unless-stopped
+    ports:
+      - "3003:8080"
+
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: piped
+      POSTGRES_USER: piped
+      POSTGRES_PASSWORD: pipedpass
+    volumes:
+      - piped-db:/var/lib/postgresql/data
+
+volumes:
+  piped-db:
