@@ -4,7 +4,8 @@
     android:orientation="horizontal"
     android:layout_width="fill_parent"
     android:layout_height="fill_parent">
-    <!--layout for tablets (large-land) -->
+
+    <!-- Left Column: Channel Info and Branding -->
     <LinearLayout
         android:layout_width="280dp"
         android:layout_height="fill_parent"
@@ -17,6 +18,7 @@
             android:layout_height="90dp"
             android:scaleType="centerCrop"/>
 
+        <!-- ScrollView prevents descriptions from overflowing smaller tablet screens -->
         <ScrollView
             android:layout_width="fill_parent"
             android:layout_height="fill_parent"
@@ -136,7 +138,7 @@
                             android:choiceMode="none"
                             android:visibility="gone"
                             tools:visibility="visible"
-                            tools:listitem="@layout/item_video_noicon"/>
+                            tools:listitem="@layout/item_video_compact"/>
                     </LinearLayout>
 
                     <LinearLayout
@@ -182,7 +184,7 @@
                             android:choiceMode="none"
                             android:visibility="gone"
                             tools:visibility="visible"
-                            tools:listitem="@layout/item_video_noicon"/>
+                            tools:listitem="@layout/item_video_compact"/>
                     </LinearLayout>
 
                 </FrameLayout>

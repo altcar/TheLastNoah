@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:orientation="vertical" android:background="#0a0a0a" android:gravity="center"
+  android:padding="26dp">
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:text="SCREEN MIRROR" android:textColor="#ff6b00" android:textSize="22sp"
+    android:textStyle="bold" android:layout_marginBottom="6dp"/>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:text="Play a live HLS .m3u8 stream from your phone"
+    android:textColor="#888" android:textSize="13sp" android:gravity="center"
+    android:layout_marginBottom="28dp"/>
+  <EditText android:id="@+id/mirror_url_input" android:layout_width="match_parent"
+    android:layout_height="58dp" android:background="@drawable/noah_input"
+    android:textColor="#fff" android:textColorHint="#666" android:hint="https://...stream.m3u8"
+    android:textSize="14sp" android:paddingLeft="14dp" android:paddingRight="14dp"
+    android:singleLine="true" android:inputType="textUri" android:focusable="true"
+    android:layout_marginBottom="10dp"/>
+  <Button android:id="@+id/mirror_play_btn" android:layout_width="match_parent"
+    android:layout_height="54dp" android:background="@drawable/noah_button"
+    android:text="▶  PLAY STREAM" android:textColor="#fff" android:textSize="16sp"
+    android:textStyle="bold" android:focusable="true" android:layout_marginBottom="8dp"/>
+  <Button android:id="@+id/mirror_clipboard_btn" android:layout_width="match_parent"
+    android:layout_height="46dp" android:background="@drawable/noah_button_dark"
+    android:text="USE CLIPBOARD URL" android:textColor="#ff6b00" android:textSize="14sp"
+    android:focusable="true"/>
+  <ProgressBar android:id="@+id/loading_bar" android:layout_width="wrap_content"
+    android:layout_height="wrap_content" android:layout_marginTop="14dp" android:visibility="gone"/>
+  <TextView android:id="@+id/status_text" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:textColor="#ff5555" android:textSize="12sp"
+    android:gravity="center" android:padding="10dp" android:visibility="gone"/>
+</LinearLayout>

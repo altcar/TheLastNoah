@@ -1,19 +1,84 @@
-.gradle/
-build/
-local.properties
-*.log
-captures/
-.externalNativeBuild/
-.cxx/
-*.aab
+# Built application files
 *.apk
-output-metadata.json
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+build/
+.gradle/
+app/build/
+
+# Gradle
+.gradle/
+gradle-app.setting
+gradle/wrapper/
+
+# Local configuration
+local.properties
+
+# Log files
+*.log
+
+# Android Studio
+.navigation/
+captures/
 *.iml
 .idea/
+*.iws
+*.ipr
+
+# IntelliJ
 misc.xml
 deploymentTargetDropDown.xml
 render.experimental.xml
+assetWizardSettings.xml
+dictionaries/
+libraries/
+caches/
+
+# Google Services
+google-services.json
+
+# Keystore
 *.jks
 *.keystore
+
+# Memory dumps
 *.hprof
+
+# Lint
+lint/intermediates/
+lint/generated/
+lint/outputs/
+lint/tmp/
+
+# OS-specific
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Version control
+vcs.xml
+
+# External native build
+.externalNativeBuild/
+.cxx/
+
+# OpenCode
 opencode.json
+
+# Release builds
+release/
+
+# Old project backup
+.old/
+.artifacts/

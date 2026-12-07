@@ -1,25 +1,21 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
+// Top-level build file
 
 buildscript {
     repositories {
-        maven { url "https://gohoski.github.io/android-legacy-maven/" }
+        google()
         mavenCentral()
-        maven { url "https://dl.google.com/dl/android/maven2/" }
-        maven { url "https://maven.aliyun.com/repository/jcenter" }
+        jcenter()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:2.3.2'
-        classpath 'com.tencent.mm:AndResGuard-gradle-plugin:1.2.15'
-
-        // NOTE: Do not place your application dependencies here; they belong
-        // in the individual module build.gradle files
+        classpath 'com.android.tools.build:gradle:4.1.0'
     }
 }
 
 allprojects {
     repositories {
-        maven { url "https://gohoski.github.io/android-legacy-maven/" }
+        google()
         mavenCentral()
+        jcenter()
     }
 }
 

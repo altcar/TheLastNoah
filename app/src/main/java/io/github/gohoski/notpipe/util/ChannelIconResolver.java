@@ -2,7 +2,6 @@ package io.github.gohoski.notpipe.util;
 
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.ImageView;
 
 import java.util.Hashtable;
 import java.util.concurrent.ExecutorService;
@@ -19,8 +18,6 @@ import io.github.gohoski.notpipe.api.Metadata;
  */
 public class ChannelIconResolver {
     public static final String FAILED = "FAILED";
-
-    private static final int MAX_ATTEMPTS = 2;
 
     private static final Hashtable<String, String> resolvedChannelIcons = new Hashtable<String, String>();
     private static final Hashtable<String, Boolean> fetchingChannelIcons = new Hashtable<String, Boolean>();
@@ -56,62 +53,7 @@ public class ChannelIconResolver {
     }
 
     /**
-     * Loads a channel icon into the given view, preferring an icon URL that was
-     * previously resolved for the channel. When no usable URL is available or
-     * loading fails, a background fallback fetch by channel ID is requested via
-     * {@link #requestFallback} and {@code resolveListener} is notified on completion.
-     *
-     * @param view the target image view
-     * @param channelId the channel ID used for fallback resolution, may be null
-     * @param thumbnailUrl the directly known icon URL, may be null
-     * @param resolveListener optional listener notified when a fallback fetch completes
-     */
-    public static void loadInto(final ImageView view, final String channelId, final String thumbnailUrl, final OnIconResolvedListener resolveListener) {
-        final boolean hasDirectUrl = thumbnailUrl != null && thumbnailUrl.length() > 0;
-        final String cachedResolved = (channelId != null && channelId.length() > 0) ? getResolved(channelId) : null;
-
-        if (hasDirectUrl) {
-            ImageLoader.loadAvatar(thumbnailUrl, view, new ImageLoader.ImageLoaderCallback() {
-                @Override
-                public void onFail() {
-                    if (channelId == null || channelId.length() == 0) return;
-                    String currentResolved = getResolved(channelId);
-                    if (FAILED.equals(currentResolved)) return;
-                    if (currentResolved != null && !currentResolved.equals(thumbnailUrl)) {
-                        loadCachedResolved(view, channelId, currentResolved, resolveListener);
-                    } else {
-                        if (thumbnailUrl.equals(currentResolved)) {
-                            resolvedChannelIcons.remove(channelId);
-                        }
-                        requestFallback(channelId, resolveListener);
-                    }
-                }
-            });
-        } else if (cachedResolved != null) {
-            if (FAILED.equals(cachedResolved)) return;
-            loadCachedResolved(view, channelId, cachedResolved, resolveListener);
-        } else {
-            requestFallback(channelId, resolveListener);
-        }
-    }
-
-    private static void loadCachedResolved(final ImageView view, final String channelId, final String resolvedUrl, final OnIconResolvedListener resolveListener) {
-        ImageLoader.loadAvatar(resolvedUrl, view, new ImageLoader.ImageLoaderCallback() {
-            @Override
-            public void onFail() {
-                if (channelId != null && resolvedUrl.equals(getResolved(channelId))) {
-                    resolvedChannelIcons.remove(channelId);
-                }
-                requestFallback(channelId, resolveListener);
-            }
-        });
-    }
-
-    /**
      * Requests a background fetch of the channel icon.
-     * Up to {@value #MAX_ATTEMPTS} attempts are made, each on a different API instance
-     * when one is available, so that a single slow or dead instance does not leave
-     * the icon unresolved.
      * If the icon is already resolved or being fetched, this is a no-op
      * and the listener is not invoked.
      * The listener is invoked on the main thread when the fetch completes.
@@ -130,20 +72,13 @@ public class ChannelIconResolver {
             @Override
             public void run() {
                 String fetchedUrl = null;
-                Metadata lastApi = null;
-                for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-                    try {
-                        Metadata fallbackApi = Manager.getInstance().getRandomMetadata(lastApi);
-                        if (fallbackApi != null) {
-                            lastApi = fallbackApi;
-                            fetchedUrl = fallbackApi.getChannelIcon(channelId);
-                        }
-                    } catch (Exception e) {
-                        e.printStackTrace();
+                try {
+                    Metadata fallbackApi = Manager.getInstance().getRandomMetadata();
+                    if (fallbackApi != null) {
+                        fetchedUrl = fallbackApi.getChannelIcon(channelId);
                     }
-                    if (fetchedUrl != null && fetchedUrl.length() > 0) {
-                        break;
-                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
                 }
                 final String resultUrl = fetchedUrl;
                 new Handler(Looper.getMainLooper()).post(new Runnable() {

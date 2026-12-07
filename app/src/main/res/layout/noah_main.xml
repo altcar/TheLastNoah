@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:orientation="vertical" android:background="#0a0a0a">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:padding="10dp" android:background="#141414">
+    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+      android:text="THE LAST NOAH" android:textColor="#ff6b00" android:textSize="16sp"
+      android:textStyle="bold" android:gravity="center_vertical"/>
+    <Button android:id="@+id/btn_yt" android:text="YT" android:textSize="11sp"
+      android:layout_width="38dp" android:layout_height="30dp"
+      android:background="@drawable/noah_button_dark" android:textColor="#ddd" android:focusable="true"/>
+    <Button android:id="@+id/btn_iptv" android:text="TV" android:textSize="11sp"
+      android:layout_width="38dp" android:layout_height="30dp" android:layout_marginLeft="5dp"
+      android:background="@drawable/noah_button_dark" android:textColor="#ddd" android:focusable="true"/>
+    <Button android:id="@+id/btn_mirror" android:text="MR" android:textSize="11sp"
+      android:layout_width="38dp" android:layout_height="30dp" android:layout_marginLeft="5dp"
+      android:background="@drawable/noah_button_dark" android:textColor="#ddd" android:focusable="true"/>
+  </LinearLayout>
+  <FrameLayout android:id="@+id/content_container" android:layout_width="match_parent"
+    android:layout_height="0dp" android:layout_weight="1" android:visibility="gone"/>
+  <LinearLayout android:id="@+id/menu_layout" android:layout_width="match_parent"
+    android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"
+    android:gravity="center" android:padding="22dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:text="THE LAST NOAH" android:textColor="#ff6b00" android:textSize="27sp"
+      android:textStyle="bold" android:layout_marginBottom="4dp"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:text="All-in-one streaming hub  •  legacy Android edition"
+      android:textColor="#888" android:textSize="12sp" android:layout_marginBottom="26dp"/>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:orientation="horizontal" android:layout_marginBottom="12dp">
+      <Button android:id="@+id/mbtn_yt" android:text="▶  YouTube"
+        android:layout_width="178dp" android:layout_height="86dp" android:layout_marginRight="12dp"
+        android:background="@drawable/noah_button" android:textColor="#fff" android:textSize="16sp"
+        android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
+      <Button android:id="@+id/mbtn_iptv" android:text="▤  IPTV"
+        android:layout_width="178dp" android:layout_height="86dp"
+        android:background="@drawable/noah_button" android:textColor="#fff" android:textSize="16sp"
+        android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:orientation="horizontal" android:layout_marginBottom="12dp">
+      <Button android:id="@+id/mbtn_mirror" android:text="▣  Screen Mirror"
+        android:layout_width="178dp" android:layout_height="86dp" android:layout_marginRight="12dp"
+        android:background="@drawable/noah_button" android:textColor="#fff" android:textSize="15sp"
+        android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
+      <Button android:id="@+id/mbtn_remote" android:text="≡  Remote"
+        android:layout_width="178dp" android:layout_height="86dp"
+        android:background="@drawable/noah_button_dark" android:textColor="#ff6b00" android:textSize="15sp"
+        android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
+    </LinearLayout>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:text="BACK / MENU returns to this screen" android:textColor="#555" android:textSize="11sp"
+      android:layout_marginTop="18dp"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/status_bar" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:orientation="horizontal"
+    android:background="#141414" android:padding="8dp">
+    <TextView android:id="@+id/ip_text" android:layout_width="0dp" android:layout_weight="1"
+      android:layout_height="wrap_content" android:textColor="#8ecb8e" android:textSize="11sp"/>
+    <TextView android:id="@+id/pairing_text" android:layout_width="wrap_content"
+      android:layout_height="wrap_content" android:textColor="#ff6b00" android:textSize="11sp"
+      android:textStyle="bold" android:layout_marginLeft="6dp"/>
+    <TextView android:id="@+id/wan_status_text" android:layout_width="wrap_content"
+      android:layout_height="wrap_content" android:textColor="#aaa" android:textSize="11sp"
+      android:layout_marginLeft="6dp"/>
+    <TextView android:id="@+id/backend_text" android:layout_width="wrap_content"
+      android:layout_height="wrap_content" android:textColor="#777" android:textSize="11sp"
+      android:layout_marginLeft="6dp"/>
+    <TextView android:id="@+id/cache_text" android:layout_width="wrap_content"
+      android:layout_height="wrap_content" android:textColor="#777" android:textSize="11sp"
+      android:layout_marginLeft="6dp"/>
+  </LinearLayout>
+</LinearLayout>

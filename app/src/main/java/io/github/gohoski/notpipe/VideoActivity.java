@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.AsyncTask;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
@@ -22,18 +23,14 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.WindowManager;
-import android.view.KeyEvent;
-import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TabHost;
 import android.widget.TabWidget;
 import android.widget.TextView;
@@ -49,29 +46,23 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 
-import io.github.gohoski.notpipe.api.Auth;
-import io.github.gohoski.notpipe.api.Codec;
-import io.github.gohoski.notpipe.api.ContentUnavailableException;
 import io.github.gohoski.notpipe.api.Conversion;
 import io.github.gohoski.notpipe.api.Manager;
 import io.github.gohoski.notpipe.api.Metadata;
 import io.github.gohoski.notpipe.api.VideoStream;
-import io.github.gohoski.notpipe.auth.AuthManager;
 import io.github.gohoski.notpipe.config.Config;
 import io.github.gohoski.notpipe.config.ConfigManager;
-import io.github.gohoski.notpipe.data.Account;
 import io.github.gohoski.notpipe.data.Comment;
 import io.github.gohoski.notpipe.data.Video;
 import io.github.gohoski.notpipe.data.VideoInfo;
+import io.github.gohoski.notpipe.api.ContentUnavailableException;
 import io.github.gohoski.notpipe.http.HttpClient;
 import io.github.gohoski.notpipe.ui.AdapterLinearLayout;
 import io.github.gohoski.notpipe.ui.AspectRatioVideoView;
-import io.github.gohoski.notpipe.ui.ChannelIconRefreshable;
 import io.github.gohoski.notpipe.ui.CommentAdapter;
 import io.github.gohoski.notpipe.ui.VideoAdapter;
 import io.github.gohoski.notpipe.util.ChannelIconResolver;
 import io.github.gohoski.notpipe.util.ImageLoader;
-import io.github.gohoski.notpipe.util.LegacyTask;
 
 public class VideoActivity extends Activity {
     String videoId;
@@ -102,32 +93,15 @@ public class VideoActivity extends Activity {
     private LoadVideoTask loadVideoTask;
     private ResolveStreamTask resolveStreamTask;
     private DownloadVideoTask downloadVideoTask;
-    private UserDownloadTask userDownloadTask;
-    private RateVideoTask rateVideoTask;
-    private LoadRatingTask loadRatingTask;
-    private LoadSubscriptionTask loadSubscriptionTask;
-    private SubscribeTask subscribeTask;
 
     private static final int MAX_STREAM_RETRIES = 3;
     private int streamRetryCount = 0;
     private LoadCommentsTask loadCommentsTask;
     private LoadRelatedTask loadRelatedTask;
-    private LoadPersonalizedRelatedTask loadPersonalizedRelatedTask;
 
     // Retry Handler and Runnable to manage automated recovery on I/O errors (1, -1004)
     private Handler retryHandler = new Handler();
     private Runnable retryRunnable = null;
-
-    // Restores the video box after handing playback to an external player,
-    // since there is no internal onPrepared callback to bring it back
-    private static final long EXTERNAL_PLAYER_RESTORE_DELAY = 3000;
-    private Handler externalPlayerHandler = new Handler();
-    private Runnable externalPlayerRestoreRunnable = new Runnable() {
-        @Override
-        public void run() {
-            restoreVideoUI();
-        }
-    };
 
     private int videoPosition = 0;
     private boolean videoPlaying = false;
@@ -140,22 +114,8 @@ public class VideoActivity extends Activity {
     private String resolvedQuality = null;
     private boolean isActivityStopped = false;
 
-    private boolean hasAddedToHistory = false;
-    private String watchtimeToken = null;
-    private boolean watchtimeReady = false;
-    private int lastWatchtimePosition = 0;
-
-    private Button likeButton;
-    private View dislikeButton;
-    private Button subscribeButton;
-    private int currentRating = 0;
-    private int displayedLikes = 0;
-    private boolean ratingTaskRunning = false;
-    private boolean isSubscribedState = false;
-    private boolean subscriptionTaskRunning = false;
-    private boolean authStateLoaded = false;
-
     private int videoBufferTimeout = 60000;
+    private static final String DIR_VIDEOS = "notPipe/videos";
 
     private Handler systemUiHandler = new Handler();
     private Runnable hideSystemUiRunnable = new Runnable() {
@@ -185,12 +145,32 @@ public class VideoActivity extends Activity {
         }
 
         relatedAdapter = new VideoAdapter(this, R.layout.item_video, relatedVideos);
+        relatedAdapter.setChannelIconListener(new VideoAdapter.ChannelIconListener() {
+            @Override
+            public String getResolvedIcon(String channelId) {
+                return ChannelIconResolver.getResolved(channelId);
+            }
+
+            @Override
+            public void onRequestFallbackIcon(String channelId) {
+                ChannelIconResolver.requestFallback(channelId, new ChannelIconResolver.OnIconResolvedListener() {
+                    @Override
+                    public void onIconResolved(String channelId, String url) {
+                        if (url != null && url.length() > 0 && relatedLoaded && relatedList instanceof ViewGroup) {
+                            ViewGroup vg = (ViewGroup) relatedList;
+                            for (int i = 0; i < vg.getChildCount(); i++) {
+                                View child = vg.getChildAt(i);
+                                if (child != null) {
+                                    relatedAdapter.updateChannelIconForView(child, channelId);
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
 
         commentsAdapter = new CommentAdapter(this, R.layout.item_comment, comments);
-
-        ChannelIconResolver.OnIconResolvedListener iconListener = createChannelIconRefreshListener();
-        relatedAdapter.setChannelIconResolveListener(iconListener);
-        commentsAdapter.setChannelIconResolveListener(iconListener);
 
         setupViewReferences();
         setupAdapters();
@@ -222,50 +202,14 @@ public class VideoActivity extends Activity {
             api = VideoCache.getMetadataInstance();
             onVideoDataLoaded(VideoCache.getVideo());
         } else {
-            if (ImageLoader.isLowRam()) {
-                VideoCache.clearAll();
-            }
             loadVideoTask = new LoadVideoTask();
             loadVideoTask.execute(videoId);
         }
     }
 
-    /**
-     * Creates a shared fallback listener that reloads channel icons of visible rows
-     * in the currently active tab once a background resolution completes.
-     */
-    private ChannelIconResolver.OnIconResolvedListener createChannelIconRefreshListener() {
-        return new ChannelIconResolver.OnIconResolvedListener() {
-            @Override
-            public void onIconResolved(final String channelId, final String url) {
-                if (url == null || url.length() == 0) return;
-                TabHost tabHost = (TabHost) findViewById(android.R.id.tabhost);
-                if (tabHost == null) return;
-                String currentTab = tabHost.getCurrentTabTag();
-                if ("related".equals(currentTab)) {
-                    refreshChannelIcons(relatedAdapter, relatedList, relatedLoaded, channelId);
-                } else if ("comments".equals(currentTab)) {
-                    refreshChannelIcons(commentsAdapter, commentsList, commentsLoaded, channelId);
-                }
-            }
-        };
-    }
-
-    /**
-     * Reloads channel icons of all children of the given list that belong to the resolved channel.
-     */
-    private void refreshChannelIcons(ChannelIconRefreshable adapter, View listView, boolean loaded, String channelId) {
-        if (!loaded || !(listView instanceof ViewGroup)) return;
-        ViewGroup vg = (ViewGroup) listView;
-        for (int i = 0; i < vg.getChildCount(); i++) {
-            View child = vg.getChildAt(i);
-            if (child != null) {
-                adapter.updateChannelIconForView(child, channelId);
-            }
-        }
-    }
-
     private void handleVideoClick(int position) {
+        ImageLoader.clearCache();
+        System.gc();
         Intent intent = new Intent(context, VideoActivity.class);
         intent.putExtra("ID", relatedVideos.get(position).id);
         context.startActivity(intent);
@@ -377,13 +321,6 @@ public class VideoActivity extends Activity {
                     } else {
                         commentsAdapter.loadImagesForView(child);
                     }
-                } else {
-                    // Free native memory when items scroll off-screen
-                    if ("related".equals(currentTab)) {
-                        relatedAdapter.resetImageView(child);
-                    } else {
-                        commentsAdapter.resetImageView(child);
-                    }
                 }
             }
         }
@@ -396,9 +333,11 @@ public class VideoActivity extends Activity {
         public void run() {
             if (videoView != null && videoPrepared) {
                 try {
-                    int pos = videoView.getCurrentPosition();
-                    if (pos > 0) {
-                        videoPosition = pos;
+                    if (videoView.isPlaying()) {
+                        int pos = videoView.getCurrentPosition();
+                        if (pos > 0) {
+                            videoPosition = pos;
+                        }
                     }
                 } catch (Exception ignored) {}
             }
@@ -442,6 +381,8 @@ public class VideoActivity extends Activity {
             if (video.length > 3600) {
                 quality = "360";
                 Toast.makeText(context, R.string.long_360, Toast.LENGTH_LONG).show();
+            } else if ("1080".equals(quality)) {
+                Toast.makeText(context, R.string.experimental_1080, Toast.LENGTH_LONG).show();
             }
         }
 
@@ -492,7 +433,6 @@ public class VideoActivity extends Activity {
     }
 
     private void showVideoLoadingUI() {
-        externalPlayerHandler.removeCallbacks(externalPlayerRestoreRunnable);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         View loading = findViewById(R.id.video_loading);
         if (loading != null) loading.setVisibility(View.VISIBLE);
@@ -517,13 +457,6 @@ public class VideoActivity extends Activity {
             if (!convInstances.isEmpty()) {
                 targetList = convInstances;
             }
-        }
-
-        // Reuse the Metadata instance as the stream source whenever possible,
-        // since it already served this video and can avoid a redundant request
-        VideoStream metadataStream = Manager.getInstance().resolveVideoStream(api);
-        if (metadataStream != null && targetList.contains(metadataStream)) {
-            return metadataStream;
         }
 
         if (!targetList.isEmpty()) {
@@ -567,13 +500,9 @@ public class VideoActivity extends Activity {
         try {
             // If the device has physical Menu and Back buttons, it does not use an on-screen nav bar.
             // This prevents the black bar glitch on devices like Samsung tablets.
-            Class viewConfigurationClass = Class.forName("android.view.ViewConfiguration");
-            android.view.ViewConfiguration viewConfig = (android.view.ViewConfiguration) viewConfigurationClass
-                    .getMethod("get", Context.class).invoke(null, this);
-            boolean hasMenuKey = ((Boolean) viewConfig.getClass().getMethod("hasPermanentMenuKey").invoke(viewConfig));
-            Class keyCharacterMapClass = Class.forName("android.view.KeyCharacterMap");
-            boolean hasBackKey = ((Boolean) keyCharacterMapClass.getMethod("deviceHasKey", int.class)
-                    .invoke(null, KeyEvent.KEYCODE_BACK));
+            android.view.ViewConfiguration viewConfig = android.view.ViewConfiguration.get(this);
+            boolean hasMenuKey = ((Boolean) viewConfig.getClass().getMethod("hasPermanentMenuKey").invoke(viewConfig)).booleanValue();
+            boolean hasBackKey = android.view.KeyCharacterMap.deviceHasKey(android.view.KeyEvent.KEYCODE_BACK);
             return !hasMenuKey && !hasBackKey;
         } catch (Exception e) {
             return true;
@@ -608,8 +537,6 @@ public class VideoActivity extends Activity {
     }
 
     private void hideDummyTab() {
-        // The dummy tab is only added on tablets running Android 3.0+ (see setupTabHost); elsewhere the first tab is a real one
-        if (!isTablet() || NotPipe.SDK < 11) return;
         final TabHost tabHost = (TabHost) findViewById(android.R.id.tabhost);
         if (tabHost != null && tabHost.getTabWidget() != null && tabHost.getTabWidget().getChildCount() > 0) {
             tabHost.getTabWidget().post(new Runnable() {
@@ -642,192 +569,15 @@ public class VideoActivity extends Activity {
     }
 
     private File getCachedVideoFile(String vId) {
-        return VideoStorage.getVideoFile(this, vId);
+        File sdCard = Environment.getExternalStorageDirectory();
+        File dir = new File(sdCard, DIR_VIDEOS);
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, vId + ".mp4");
     }
 
     private void updatePlaybackViaText(String host) {
         TextView playbackInfo = (TextView) findViewById(R.id.playback_info);
         if (playbackInfo != null) playbackInfo.setText(getString(R.string.playback_via, host));
-    }
-
-    /**
-     * If the user is logged into a YouTube account, adds the current video to history
-     */
-    private void addToHistory() {
-        if (hasAddedToHistory) return;
-        try {
-            if (AuthManager.getInstance().isLoggedIn()) {
-                final Account account = AuthManager.getInstance().getAccount();
-                final Auth auth = AuthManager.getInstance().getAuth();
-                if (account != null && auth != null && videoId != null && videoId.length() > 0) {
-                    hasAddedToHistory = true;
-                    watchtimeReady = false;
-                    watchtimeToken = null;
-                    lastWatchtimePosition = 0;
-                    new LegacyTask<Void, Void, Void>() {
-                        @Override
-                        protected Void doInBackground(Void... params) {
-                            try {
-                                watchtimeToken = auth.addToHistory(account, videoId);
-                            } catch (Exception e) {
-                                e.printStackTrace();
-                            }
-                            watchtimeReady = true;
-                            return null;
-                        }
-                    }.execute();
-                }
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-    /**
-     * Sends a watchtime update for the current video in the background.
-     * Only the final report is sent (on completion/pause); there is no
-     * periodic reporting during playback.
-     *
-     * @param positionMs current video position in milliseconds
-     * @param isFinal true if this is the final report (pause/completion)
-     */
-    private void updateWatchtime(final int positionMs, final boolean isFinal) {
-        try {
-            if (!AuthManager.getInstance().isLoggedIn()) return;
-            final Account account = AuthManager.getInstance().getAccount();
-            final Auth auth = AuthManager.getInstance().getAuth();
-            if (account == null || auth == null) return;
-            if (videoId == null || videoId.length() == 0) return;
-            if (!watchtimeReady) return;
-            final String token = watchtimeToken;
-            final String id = videoId;
-            new LegacyTask<Void, Void, Void>() {
-                @Override
-                protected Void doInBackground(Void... params) {
-                    try {
-                        auth.updateWatchtime(account, id, positionMs, token, isFinal);
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
-                    return null;
-                }
-            }.execute();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-    /**
-     * Returns true if a user is currently authorized via AuthManager.
-     */
-    private boolean isAuthorized() {
-        try {
-            return AuthManager.getInstance().isLoggedIn();
-        } catch (IllegalStateException e) {
-            return false;
-        }
-    }
-
-    /**
-     * Updates like/dislike icons from the current rating.
-     * Like is a Button with drawableLeft, dislike is an ImageButton with src.
-     */
-    private void updateLikeDislikeUI() {
-        if (likeButton == null) {
-            likeButton = (Button) findViewById(R.id.like);
-        }
-        if (dislikeButton == null) {
-            dislikeButton = findViewById(R.id.dislike);
-        }
-        if (likeButton != null) {
-            int likeRes = currentRating == 1 ? R.drawable.ic_liked : R.drawable.ic_like;
-            try {
-                android.graphics.drawable.Drawable likeDrawable = getResources().getDrawable(likeRes);
-                likeDrawable.setBounds(0, 0, likeDrawable.getIntrinsicWidth(), likeDrawable.getIntrinsicHeight());
-                likeButton.setCompoundDrawables(likeDrawable, null, null, null);
-            } catch (Exception ignored) {}
-        }
-        if (dislikeButton instanceof ImageView) {
-            try {
-                ((ImageView) dislikeButton).setImageResource(R.drawable.ic_dislike);
-            } catch (Exception ignored) {}
-        }
-    }
-
-    /**
-     * Enables or disables both rating buttons to prevent race conditions.
-     */
-    private void setRatingButtonsEnabled(boolean enabled) {
-        if (likeButton != null) likeButton.setEnabled(enabled);
-        if (dislikeButton != null) dislikeButton.setEnabled(enabled);
-    }
-
-    /**
-     * Shows the currently displayed like count on the like button.
-     * Counts of 0 or less mean the amount is unknown, so the text is left alone.
-     */
-    private void updateLikeCountUI() {
-        if (likeButton == null) {
-            likeButton = (Button) findViewById(R.id.like);
-        }
-        if (likeButton == null || displayedLikes <= 0) return;
-        try {
-            likeButton.setText(Utils.formatNumber(context, displayedLikes));
-        } catch (Exception ignored) {}
-    }
-
-    /**
-     * Updates the subscribe button text from the current subscription state.
-     */
-    private void updateSubscribeUI() {
-        if (subscribeButton == null) {
-            subscribeButton = (Button) findViewById(R.id.subscribe);
-        }
-        if (subscribeButton != null) {
-            subscribeButton.setText(isSubscribedState ? R.string.subscribed : R.string.subscribe);
-        }
-    }
-
-    /**
-     * Shows or hides auth-gated controls and kicks off background loads
-     * for the current rating and subscription state.
-     */
-    private void setupAuthUI() {
-        if (likeButton == null) {
-            likeButton = (Button) findViewById(R.id.like);
-        }
-        if (dislikeButton == null) {
-            dislikeButton = findViewById(R.id.dislike);
-        }
-        if (subscribeButton == null) {
-            subscribeButton = (Button) findViewById(R.id.subscribe);
-        }
-        boolean loggedIn = isAuthorized();
-        if (subscribeButton != null) {
-            boolean showSubscribe = loggedIn && video != null
-                    && video.channelId != null && video.channelId.length() > 0;
-            subscribeButton.setVisibility(showSubscribe ? View.VISIBLE : View.GONE);
-        }
-        updateLikeDislikeUI();
-        updateSubscribeUI();
-        if (loggedIn && video != null && !authStateLoaded) {
-            authStateLoaded = true;
-            if (videoId != null && videoId.length() > 0) {
-                loadRatingTask = new LoadRatingTask();
-                loadRatingTask.execute(videoId);
-            }
-            if (video.channelId != null && video.channelId.length() > 0) {
-                if (subscribeButton != null) subscribeButton.setEnabled(false);
-                loadSubscriptionTask = new LoadSubscriptionTask();
-                loadSubscriptionTask.execute(video.channelId);
-            }
-        } else if (!loggedIn) {
-            currentRating = 0;
-            isSubscribedState = false;
-            authStateLoaded = false;
-            updateLikeDislikeUI();
-            updateSubscribeUI();
-        }
     }
 
     private void restoreVideoMetadata() {
@@ -836,13 +586,13 @@ public class VideoActivity extends Activity {
         ((TextView) findViewById(R.id.title)).setText(video.title);
         ((TextView) findViewById(R.id.channel_title)).setText(video.channel);
         ((TextView) findViewById(R.id.subscribers)).setText(Utils.formatNumber(context, video.subscribers));
-        displayedLikes = video.likes;
-        updateLikeCountUI();
+        if (video.likes > 0)
+            ((Button) findViewById(R.id.like)).setText(Utils.formatNumber(context, video.likes));
         ((TextView) findViewById(R.id.views)).setText(getString(R.string.views, Utils.formatNumber(context, video.views)) +
                 "   " + Utils.formatTimeAgo(context, video.publishedAt));
 
-        ImageLoader.loadImage(video.thumbnail, thumbnail, true);
-        ImageLoader.loadImage(video.channelThumbnail, channelThumbnail, true);
+        ImageLoader.loadImage(video.thumbnail, thumbnail, false);
+        ImageLoader.loadImage(video.channelThumbnail, channelThumbnail, false);
 
         if (videoStream != null) {
             updatePlaybackViaText(videoStream.getHost());
@@ -873,7 +623,7 @@ public class VideoActivity extends Activity {
                         arvv.setVideoDimensions(mp.getVideoWidth(), mp.getVideoHeight());
 
                         MediaController mc = new MediaController(context);
-                        //mc.setAnchorView(videoFrame);
+                        mc.setAnchorView(videoFrame);
                         videoView.setMediaController(mc);
 
                         if (isOpencore) {
@@ -886,7 +636,6 @@ public class VideoActivity extends Activity {
                                         public void run() {
                                             if (videoPlaying) {
                                                 mp.start(); startPositionTracking();
-                                                addToHistory();
                                             }
                                         }
                                     }, 200);
@@ -895,7 +644,6 @@ public class VideoActivity extends Activity {
                         } else {
                             if (videoPlaying) {
                                 mp.start(); startPositionTracking();
-                                addToHistory();
                             }
                         }
                     }
@@ -908,17 +656,6 @@ public class VideoActivity extends Activity {
             public void onCompletion(MediaPlayer mp) {
                 cancelVideoTimeout();
                 videoPlaying = false;
-                try {
-                    int finalPos = mp.getDuration();
-                    if (finalPos > 0) {
-                        videoPosition = finalPos;
-                        lastWatchtimePosition = finalPos;
-                        updateWatchtime(finalPos, true);
-                    } else if (videoPosition > 0) {
-                        lastWatchtimePosition = videoPosition;
-                        updateWatchtime(videoPosition, true);
-                    }
-                } catch (Exception ignored) {}
                 videoPosition = 0;
             }
         });
@@ -941,7 +678,7 @@ public class VideoActivity extends Activity {
 
                         // Determine if we were attempting to play a local cached file
                         boolean isLocalFile = false;
-                        if (videoUrl != null && VideoStorage.isCachedVideoPath(context, videoUrl)) {
+                        if (videoUrl != null && (videoUrl.startsWith(Environment.getExternalStorageDirectory().getPath()) || videoUrl.startsWith("file://"))) {
                             isLocalFile = true;
                         }
 
@@ -1028,7 +765,7 @@ public class VideoActivity extends Activity {
                             resolveStreamTask.execute(videoId);
                         } else {
                             restoreVideoUI();
-                            Toast.makeText(context, R.string.stream_failed_retries, Toast.LENGTH_SHORT).show();
+                            Toast.makeText(context, "Stream failed after multiple attempts.", Toast.LENGTH_SHORT).show();
                         }
                     }
                 });
@@ -1061,13 +798,6 @@ public class VideoActivity extends Activity {
         outState.putBoolean("isUsingMetadataUrl", isUsingMetadataUrl);
         outState.putBoolean("isTabletFullscreen", isTabletFullscreen);
         outState.putBoolean("isFullscreenMode", isFullscreenMode);
-        outState.putBoolean("hasAddedToHistory", hasAddedToHistory);
-        outState.putString("watchtimeToken", watchtimeToken);
-        outState.putBoolean("watchtimeReady", watchtimeReady);
-        outState.putInt("lastWatchtimePosition", lastWatchtimePosition);
-        outState.putInt("currentRating", currentRating);
-        outState.putBoolean("isSubscribedState", isSubscribedState);
-        outState.putBoolean("authStateLoaded", authStateLoaded);
         if (video != null) {
             outState.putString("videoUrl", videoUrl);
             outState.putString("title", video.title);
@@ -1088,13 +818,6 @@ public class VideoActivity extends Activity {
         videoUrl = savedInstanceState.getString("videoUrl");
         isTabletFullscreen = savedInstanceState.getBoolean("isTabletFullscreen", false);
         isFullscreenMode = savedInstanceState.getBoolean("isFullscreenMode", false);
-        hasAddedToHistory = savedInstanceState.getBoolean("hasAddedToHistory", false);
-        watchtimeToken = savedInstanceState.getString("watchtimeToken");
-        watchtimeReady = savedInstanceState.getBoolean("watchtimeReady", false);
-        lastWatchtimePosition = savedInstanceState.getInt("lastWatchtimePosition", 0);
-        currentRating = savedInstanceState.getInt("currentRating", 0);
-        isSubscribedState = savedInstanceState.getBoolean("isSubscribedState", false);
-        authStateLoaded = savedInstanceState.getBoolean("authStateLoaded", false);
 
         if (isFullscreenMode) {
             enterFullscreenMode();
@@ -1104,8 +827,8 @@ public class VideoActivity extends Activity {
     }
 
     @Override
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && event.getRepeatCount() == 0) {
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.getRepeatCount() == 0) {
             if (isFullscreenMode) {
                 if (isTablet()) {
                     exitFullscreenMode();
@@ -1131,25 +854,19 @@ public class VideoActivity extends Activity {
         super.onDestroy();
         systemUiHandler.removeCallbacks(hideSystemUiRunnable);
         scrollHandler.removeCallbacks(scrollCheckRunnable);
-        externalPlayerHandler.removeCallbacks(externalPlayerRestoreRunnable);
         if (retryRunnable != null) {
             retryHandler.removeCallbacks(retryRunnable);
         }
         cancelVideoTimeout();
         stopPositionTracking();
-        releaseImageViews();
+        ImageLoader.clearCache();
 
+        // Cancel all running AsyncTasks to stop background operations
         if (loadVideoTask != null) loadVideoTask.cancel(true);
         if (resolveStreamTask != null) resolveStreamTask.cancel(true);
         if (downloadVideoTask != null) downloadVideoTask.cancel(true);
-        if (userDownloadTask != null) userDownloadTask.cancel(true);
         if (loadCommentsTask != null) loadCommentsTask.cancel(true);
         if (loadRelatedTask != null) loadRelatedTask.cancel(true);
-        if (loadPersonalizedRelatedTask != null) loadPersonalizedRelatedTask.cancel(true);
-        if (rateVideoTask != null) rateVideoTask.cancel(true);
-        if (loadRatingTask != null) loadRatingTask.cancel(true);
-        if (loadSubscriptionTask != null) loadSubscriptionTask.cancel(true);
-        if (subscribeTask != null) subscribeTask.cancel(true);
     }
 
     @Override
@@ -1170,10 +887,6 @@ public class VideoActivity extends Activity {
                 }
             } catch (Exception ignored) {}
         }
-        if (videoPrepared && videoPosition > 0 && videoPosition != lastWatchtimePosition) {
-            lastWatchtimePosition = videoPosition;
-            updateWatchtime(videoPosition, true);
-        }
     }
 
     @Override
@@ -1187,8 +900,6 @@ public class VideoActivity extends Activity {
         super.onStop();
         isActivityStopped = true;
         cancelVideoTimeout(); // Cancel active buffer timeouts so they don't fire in the background
-        scrollHandler.removeCallbacks(scrollCheckRunnable);
-        releaseImageViews();
 
         if (videoView != null && videoUrl != null) {
             videoView.stopPlayback();
@@ -1201,17 +912,8 @@ public class VideoActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (video != null) {
-            setupAuthUI();
-            if (!videoPlaying && thumbnail != null) {
-                ImageLoader.loadImage(video.thumbnail, thumbnail, false);
-            }
-            if (channelThumbnail != null) {
-                ImageLoader.loadImage(video.channelThumbnail, channelThumbnail, false);
-            }
-        }
         if (videoUrl != null && !config.isUseExternalPlayer()) {
-            if (config.isStreamPlayback() || VideoStorage.isCachedVideoPath(this, videoUrl)) {
+            if (config.isStreamPlayback() || videoUrl.startsWith(Environment.getExternalStorageDirectory().getPath()) || videoUrl.startsWith("file://")) {
                 if (isVideoViewNeedsReload) {
                     showVideoLoadingUI();
 
@@ -1224,34 +926,12 @@ public class VideoActivity extends Activity {
                 }
             }
         }
-        lastScrollY = -1;
-        lastTabsScrollY = -1;
-        scrollHandler.removeCallbacks(scrollCheckRunnable);
-        scrollHandler.post(scrollCheckRunnable);
-        if (relatedLoaded || commentsLoaded) {
-            checkVisibleItems();
-        }
-    }
-
-    /**
-     * Detaches image views and cancels their pending loads so this activity
-     * can be collected after navigation. Bitmaps held by the shared
-     * ImageLoader cache are kept for the next activity to reuse.
-     */
-    private void releaseImageViews() {
-        ImageLoader.releaseView(thumbnail);
-        ImageLoader.releaseView(channelThumbnail);
-        if (relatedList instanceof ViewGroup) {
-            ViewGroup relatedViewGroup = (ViewGroup) relatedList;
+        if (relatedLoaded) {
+            android.view.ViewGroup relatedViewGroup = (android.view.ViewGroup) relatedList;
             for (int i = 0; i < relatedViewGroup.getChildCount(); i++) {
                 relatedAdapter.resetImageView(relatedViewGroup.getChildAt(i));
             }
-        }
-        if (commentsList instanceof ViewGroup) {
-            ViewGroup commentsViewGroup = (ViewGroup) commentsList;
-            for (int i = 0; i < commentsViewGroup.getChildCount(); i++) {
-                commentsAdapter.resetImageView(commentsViewGroup.getChildAt(i));
-            }
+            checkVisibleItems();
         }
     }
 
@@ -1263,7 +943,7 @@ public class VideoActivity extends Activity {
     }
 
     private boolean isTablet() {
-        return "true".equals(getResources().getString(R.string.is_tablet));
+        return getResources().getBoolean(R.bool.is_tablet);
     }
 
     @Override
@@ -1499,7 +1179,7 @@ public class VideoActivity extends Activity {
             public void run() {
                 if (!isActivityStopped) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             }
-        }, 3000);
+        }, 350);
     }
 
     private void setupViewReferences() {
@@ -1543,68 +1223,20 @@ public class VideoActivity extends Activity {
         } else if (commentsList instanceof AdapterLinearLayout) {
             ((AdapterLinearLayout) commentsList).setAdapter(commentsAdapter);
         }
-
-        commentsAdapter.setOnChannelClickListener(new io.github.gohoski.notpipe.ui.CommentAdapter.OnChannelClickListener() {
-            @Override
-            public void onChannelClick(String channelId) {
-                openChannel(channelId);
-            }
-        });
-    }
-
-    private void openChannel(String channelId) {
-        if (channelId == null || channelId.length() == 0) return;
-        Intent intent = new Intent(VideoActivity.this, ChannelActivity.class);
-        intent.putExtra("ID", channelId);
-        startActivity(intent);
     }
 
     private void setupClickListeners() {
-        likeButton = (Button) findViewById(R.id.like);
-        dislikeButton = findViewById(R.id.dislike);
-        subscribeButton = (Button) findViewById(R.id.subscribe);
-        updateLikeDislikeUI();
-        updateSubscribeUI();
-
-        if (likeButton != null) {
-            likeButton.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View view) {
-                    if (!isAuthorized() || ratingTaskRunning) return;
-                    int newRating = (currentRating == 1) ? 0 : 1;
-                    rateVideoTask = new RateVideoTask(newRating);
-                    rateVideoTask.execute(videoId);
-                }
-            });
-        }
-        if (dislikeButton != null) {
-            dislikeButton.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View view) {
-                    if (!isAuthorized() || ratingTaskRunning) return;
-                    int newRating = (currentRating == -1) ? 0 : -1;
-                    rateVideoTask = new RateVideoTask(newRating);
-                    rateVideoTask.execute(videoId);
-                }
-            });
-        }
-        if (subscribeButton != null) {
-            subscribeButton.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View view) {
-                    if (!isAuthorized() || subscriptionTaskRunning) return;
-                    if (video == null || video.channelId == null || video.channelId.length() == 0) return;
-                    boolean targetSubscribe = !isSubscribedState;
-                    subscribeTask = new SubscribeTask(targetSubscribe);
-                    subscribeTask.execute(video.channelId);
-                }
-            });
-        }
-
         findViewById(R.id.share).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                showShareMenuDialog();
+                try {
+                    startActivity(Intent.createChooser(
+                            new Intent(android.content.Intent.ACTION_SEND)
+                                    .setType("text/plain")
+                                    .putExtra(android.content.Intent.EXTRA_TEXT, "https://youtu.be/" + videoId)
+                                    .putExtra(android.content.Intent.EXTRA_SUBJECT, video != null ? video.title : ""),
+                            getString(R.string.share)));
+                } catch (android.content.ActivityNotFoundException ignored) {}
             }
         });
 
@@ -1738,6 +1370,8 @@ public class VideoActivity extends Activity {
                 Intent intent = new Intent(VideoActivity.this, ChannelActivity.class);
                 intent.putExtra("ID", video.channelId);
                 startActivity(intent);
+                ImageLoader.clearCache();
+                System.gc();
             }
         });
 
@@ -1875,7 +1509,7 @@ public class VideoActivity extends Activity {
                             resolveStreamTask.execute(videoId);
                         } else {
                             restoreVideoUI();
-                            Toast.makeText(context, R.string.stream_timeout_retries, Toast.LENGTH_SHORT).show();
+                            Toast.makeText(context, "Video stream timed out after multiple attempts.", Toast.LENGTH_SHORT).show();
                         }
                     }
                 });
@@ -1894,16 +1528,6 @@ public class VideoActivity extends Activity {
     private void loadRelatedVideos() {
         if (relatedLoaded || video == null) return;
         TextView noRelatedView = (TextView) findViewById(R.id.no_related);
-        if (isAuthorized()) {
-            if (loadPersonalizedRelatedTask != null
-                    && loadPersonalizedRelatedTask.getStatus() != LegacyTask.Status.FINISHED) return;
-            relatedLoading.setVisibility(View.VISIBLE);
-            if (noRelatedView != null) noRelatedView.setVisibility(View.GONE);
-            triggerLayoutFix(relatedLoading);
-            loadPersonalizedRelatedTask = new LoadPersonalizedRelatedTask();
-            loadPersonalizedRelatedTask.execute(videoId);
-            return;
-        }
         if (video.related != null && !video.related.isEmpty()) {
             relatedVideos.clear();
             relatedVideos.addAll(video.related);
@@ -1913,7 +1537,7 @@ public class VideoActivity extends Activity {
             if (noRelatedView != null) noRelatedView.setVisibility(View.GONE);
             triggerLayoutFix(relatedList);
         } else {
-        if (loadRelatedTask != null && loadRelatedTask.getStatus() != LegacyTask.Status.FINISHED) return;
+            if (loadRelatedTask != null && loadRelatedTask.getStatus() != AsyncTask.Status.FINISHED) return;
             relatedLoading.setVisibility(View.VISIBLE);
             if (noRelatedView != null) noRelatedView.setVisibility(View.GONE);
             triggerLayoutFix(relatedLoading);
@@ -1932,7 +1556,7 @@ public class VideoActivity extends Activity {
             commentsLoaded = true;
             triggerLayoutFix(commentsList);
         } else {
-            if (loadCommentsTask != null && loadCommentsTask.getStatus() != LegacyTask.Status.FINISHED) return;
+            if (loadCommentsTask != null && loadCommentsTask.getStatus() != AsyncTask.Status.FINISHED) return;
             commentsLoading.setVisibility(View.VISIBLE);
             triggerLayoutFix(commentsLoading);
             loadCommentsTask = new LoadCommentsTask();
@@ -2089,8 +1713,8 @@ public class VideoActivity extends Activity {
         ((TextView) findViewById(R.id.title)).setText(video.title);
         ((TextView) findViewById(R.id.channel_title)).setText(video.channel);
         ((TextView) findViewById(R.id.subscribers)).setText(Utils.formatNumber(context, video.subscribers));
-        displayedLikes = video.likes;
-        updateLikeCountUI();
+        if (video.likes > 0)
+            ((Button) findViewById(R.id.like)).setText(Utils.formatNumber(context, video.likes));
         ((TextView) findViewById(R.id.views)).setText(getString(R.string.views, Utils.formatNumber(context, video.views)) +
                 "   " + Utils.formatTimeAgo(context, video.publishedAt));
 
@@ -2126,7 +1750,6 @@ public class VideoActivity extends Activity {
             tabHostView.setVisibility(View.VISIBLE);
         }
 
-        setupAuthUI();
         loadRelatedVideos();
     }
 
@@ -2182,493 +1805,13 @@ public class VideoActivity extends Activity {
         }
     }
 
-    private void showShareMenuDialog() {
-        final String[] options = new String[] {
-                getString(R.string.copy_link),
-                getString(R.string.download),
-                getString(R.string.share)
-        };
-
-        new AlertDialog.Builder(context)
-                .setTitle(R.string.share_menu_title)
-                .setItems(options, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        dialog.dismiss();
-                        switch (which) {
-                            case 0: // Copy link
-                                copyVideoLink();
-                                break;
-                            case 1: // Download
-                                showDownloadOptionsDialog();
-                                break;
-                            case 2: // Share in apps
-                                shareVideoIntent();
-                                break;
-                        }
-                    }
-                })
-                .show();
-    }
-
-    @SuppressWarnings("deprecation")
-    private void copyVideoLink() {
-        String url = "https://youtu.be/" + videoId;
-        // android.text.ClipboardManager is compatible from Android 1.5 all the way to modern Android
-        android.text.ClipboardManager clipboard = (android.text.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setText(url);
-            Toast.makeText(context, R.string.link_copied, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void shareVideoIntent() {
-        try {
-            startActivity(Intent.createChooser(
-                    new Intent(Intent.ACTION_SEND)
-                            .setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, "https://youtu.be/" + videoId)
-                            .putExtra(Intent.EXTRA_SUBJECT, video != null ? video.title : ""),
-                    getString(R.string.share)));
-        } catch (android.content.ActivityNotFoundException ignored) {}
-    }
-
-    /**
-     * Renders the download options dialog: a folder path input persisted into the
-     * configuration, quality spinner, and an instance picker button that opens a selection dialog.
-     */
-    private void showDownloadOptionsDialog() {
-        if (video == null) {
-            Toast.makeText(context, R.string.wait_for_load, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        int pad = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 16, getResources().getDisplayMetrics());
-
-        LinearLayout layout = new LinearLayout(context);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(pad, pad / 2, pad, 0);
-
-        TextView folderLabel = new TextView(context);
-        folderLabel.setText(R.string.download_folder);
-        folderLabel.setTypeface(null, Typeface.BOLD);
-        folderLabel.setPadding(0, pad / 2, 0, 0);
-        layout.addView(folderLabel);
-
-        String savedFolder = config.getDownloadFolder();
-        if (savedFolder == null || savedFolder.trim().length() == 0) {
-            savedFolder = Config.DEFAULT_DOWNLOAD_FOLDER;
-        }
-        final EditText folderEdit = new EditText(context);
-        folderEdit.setSingleLine(true);
-        folderEdit.setText(savedFolder);
-        folderEdit.setSelection(savedFolder.length());
-        layout.addView(folderEdit);
-
-        final String[] displayQualities = getResources().getStringArray(R.array.qualities);
-        final String[] qualities = new String[displayQualities.length];
-        for (int i = 0; i < displayQualities.length; i++) {
-            qualities[i] = displayQualities[i].replace("p", "");
-        }
-
-        LinearLayout qualityRow = new LinearLayout(context);
-        qualityRow.setOrientation(LinearLayout.HORIZONTAL);
-        qualityRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView qualityLabel = new TextView(context);
-        qualityLabel.setText(R.string.video_quality);
-        qualityLabel.setTypeface(null, Typeface.BOLD);
-        qualityLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-        qualityRow.addView(qualityLabel);
-        final Spinner qualitySpinner = new Spinner(context);
-        ArrayAdapter<CharSequence> qualityAdapter = ArrayAdapter.createFromResource(context, R.array.qualities, android.R.layout.simple_spinner_item);
-        qualityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        qualitySpinner.setAdapter(qualityAdapter);
-        setSpinnerSelection(qualitySpinner, config.getPreferredQuality() + "p");
-        qualityRow.addView(qualitySpinner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        layout.addView(qualityRow);
-
-        final List<Manager.InstanceInfo> instances = Manager.getInstance().videoInstancesInfo();
-        final List<Object> instanceItems = new ArrayList<Object>();
-        Manager.InstanceInfo autoEntry = new Manager.InstanceInfo();
-        autoEntry.host = getString(R.string.auto);
-        instanceItems.add(autoEntry);
-        String currentApiType = "";
-        for (int i = 0; i < instances.size(); i++) {
-            Manager.InstanceInfo info = instances.get(i);
-            if (!info.name.equals(currentApiType)) {
-                currentApiType = info.name;
-                instanceItems.add(currentApiType);
-            }
-            instanceItems.add(info);
-        }
-
-        int initialPos = resolvePinnedInstancePosition(instanceItems);
-        final Manager.InstanceInfo[] selectedInstance = new Manager.InstanceInfo[] {
-                (Manager.InstanceInfo) instanceItems.get(initialPos)
-        };
-
-        LinearLayout instanceRow = new LinearLayout(context);
-        instanceRow.setOrientation(LinearLayout.HORIZONTAL);
-        instanceRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView instanceLabel = new TextView(context);
-        instanceLabel.setText(R.string.instance);
-        instanceLabel.setTypeface(null, Typeface.BOLD);
-        instanceLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-        instanceRow.addView(instanceLabel);
-
-        final Button instanceButton = new Button(context);
-        instanceButton.setText(selectedInstance[0].host);
-        instanceButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                BaseAdapter instanceAdapter = new BaseAdapter() {
-                    @Override
-                    public int getCount() {
-                        return instanceItems.size();
-                    }
-
-                    @Override
-                    public Object getItem(int position) {
-                        return instanceItems.get(position);
-                    }
-
-                    @Override
-                    public long getItemId(int position) {
-                        return position;
-                    }
-
-                    @Override
-                    public boolean isEnabled(int position) {
-                        return instanceItems.get(position) instanceof Manager.InstanceInfo;
-                    }
-
-                    @Override
-                    public View getView(int position, View convertView, ViewGroup parent) {
-                        Object item = instanceItems.get(position);
-                        TextView textView = new TextView(context);
-                        int padding = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12, getResources().getDisplayMetrics());
-                        if (item instanceof String) {
-                            textView.setText((String) item);
-                            textView.setPadding(padding, padding, padding, padding / 2);
-                            textView.setTypeface(null, Typeface.BOLD);
-                            textView.setTextColor(Color.WHITE);
-                            textView.setBackgroundColor(Color.DKGRAY);
-                            textView.setTextSize(12);
-                        } else {
-                            Manager.InstanceInfo info = (Manager.InstanceInfo) item;
-                            textView.setText(info.host);
-                            textView.setPadding(padding * 2, padding, padding, padding);
-                            textView.setTextSize(16);
-                            if (NotPipe.SDK < 11) textView.setTextColor(Color.BLACK);
-                        }
-                        return textView;
-                    }
-                };
-
-                new AlertDialog.Builder(context)
-                        .setTitle(R.string.select_ins)
-                        .setAdapter(instanceAdapter, new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                Object selected = instanceItems.get(which);
-                                if (selected instanceof Manager.InstanceInfo) {
-                                    selectedInstance[0] = (Manager.InstanceInfo) selected;
-                                    instanceButton.setText(selectedInstance[0].host);
-                                }
-                            }
-                        })
-                        .show();
-            }
-        });
-        instanceRow.addView(instanceButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        layout.addView(instanceRow);
-
-        final Button confirmButton = new Button(context);
-        confirmButton.setText(android.R.string.ok);
-        layout.addView(confirmButton);
-
-        ScrollView scroll = new ScrollView(context);
-        scroll.addView(layout);
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(context)
-                .setTitle(R.string.download)
-                .setView(scroll)
-                .setNegativeButton(android.R.string.cancel, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dialogInterface, int i) {}
-                });
-        final AlertDialog dialog = builder.create();
-        dialog.show();
-
-        confirmButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                String path = folderEdit.getText().toString().trim();
-                if (path.length() == 0 || !path.startsWith("/")) {
-                    Toast.makeText(context, R.string.invalid_path, Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                if (!path.equals(config.getDownloadFolder())) {
-                    config.setDownloadFolder(path);
-                    ConfigManager.getInstance().saveConfig(config);
-                    config = ConfigManager.getInstance().getConfig();
-                }
-                String selectedQuality = qualities[qualitySpinner.getSelectedItemPosition()];
-                VideoStream pinnedInstance = selectedInstance[0] != null ? selectedInstance[0].instance : null;
-                dialog.dismiss();
-                startVideoDownload(selectedQuality, pinnedInstance);
-            }
-        });
-    }
-
-    /**
-     * Finds the dropdown index of the stream instance currently serving this video,
-     * falling back to the leading synthetic "Auto" entry. Heading rows are skipped.
-     */
-    private int resolvePinnedInstancePosition(List<Object> items) {
-        String currentHost = videoStream != null ? videoStream.getHost() : null;
-        int fallback = 0;
-        for (int i = 0; i < items.size(); i++) {
-            Object item = items.get(i);
-            if (!(item instanceof Manager.InstanceInfo)) continue;
-            Manager.InstanceInfo info = (Manager.InstanceInfo) item;
-            if (info.instance == null) {
-                fallback = i;
-            } else if (currentHost != null && currentHost.equals(info.host)) {
-                return i;
-            }
-        }
-        return fallback;
-    }
-
-    private void setSpinnerSelection(Spinner spinner, String value) {
-        for (int i = 0; i < spinner.getCount(); i++) {
-            if (spinner.getItemAtPosition(i).toString().equals(value)) {
-                spinner.setSelection(i);
-                return;
-            }
-        }
-    }
-
-    private void startVideoDownload(String quality, VideoStream pinnedInstance) {
-        if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
-            Toast.makeText(context, R.string.sd_card, Toast.LENGTH_LONG).show();
-            return;
-        }
-        userDownloadTask = new UserDownloadTask(quality, pinnedInstance);
-        userDownloadTask.execute(videoId);
-    }
-
-    private class UserDownloadTask extends LegacyTask<String, Integer, File> {
-        private final String quality;
-        private final VideoStream pinnedInstance;
-        private android.app.ProgressDialog progressDialog;
-        private String errorMessage = null;
-        private boolean isNoSpaceError = false;
-
-        public UserDownloadTask(String quality, VideoStream pinnedInstance) {
-            this.quality = quality;
-            this.pinnedInstance = pinnedInstance;
-        }
-
-        @Override
-        protected void onPreExecute() {
-            progressDialog = new android.app.ProgressDialog(context);
-            progressDialog.setTitle(getString(R.string.download));
-            progressDialog.setMessage(getString(R.string.resolving_stream));
-            progressDialog.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
-            progressDialog.setMax(100);
-            progressDialog.setIndeterminate(true);
-            progressDialog.setCancelable(true);
-            progressDialog.setButton(DialogInterface.BUTTON_NEGATIVE, context.getString(android.R.string.cancel), new DialogInterface.OnClickListener() {
-                @Override
-                public void onClick(DialogInterface dialog, int which) {
-                    cancel(true);
-                }
-            });
-            progressDialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
-                @Override
-                public void onCancel(DialogInterface dialog) {
-                    cancel(true);
-                }
-            });
-            progressDialog.show();
-        }
-
-        @Override
-        protected File doInBackground(String... params) {
-            String targetVideoId = params[0];
-            String streamUrl = null;
-            int timeout = getTimeoutForQuality(quality);
-
-            try {
-                Utils.waitForConnection(context);
-
-                // 1. Resolve the stream URL
-                if (pinnedInstance != null) {
-                    try {
-                        streamUrl = pinnedInstance.getVideoUrl(targetVideoId, quality, timeout);
-                    } catch (ContentUnavailableException e) {
-                        e.printStackTrace();
-                        errorMessage = e.getMessage();
-                        return null;
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                        errorMessage = context.getString(R.string.download_instance_failed, pinnedInstance.getHost());
-                        return null;
-                    }
-                } else if ("360".equals(quality)) {
-                    if (video != null && video.videoUrl != null && video.videoUrl.length() > 0) {
-                        streamUrl = video.videoUrl;
-                    } else {
-                        VideoStream stream = Manager.getInstance().resolveVideoStream(api);
-                        if (stream != null) {
-                            try {
-                                streamUrl = stream.getVideoUrl(targetVideoId, "360", timeout);
-                            } catch (Exception ignored) {}
-                        }
-                        if (streamUrl == null) {
-                            streamUrl = Manager.getInstance().getVideoUrl(targetVideoId, "360", timeout, null);
-                        }
-                    }
-                } else {
-                    streamUrl = Manager.getInstance().getVideoUrl(targetVideoId, quality, timeout, null);
-                }
-
-                if (isCancelled() || streamUrl == null) return null;
-
-                // 2. Prepare destination directory & filename
-                String folderPath = config.getDownloadFolder();
-                if (folderPath == null || folderPath.trim().length() == 0 || !folderPath.startsWith("/")) {
-                    folderPath = Config.DEFAULT_DOWNLOAD_FOLDER;
-                }
-                File downloadDir = new File(folderPath.trim());
-                if (!downloadDir.exists()) downloadDir.mkdirs();
-
-                android.os.StatFs stat = new android.os.StatFs(downloadDir.getPath());
-                long availableSpace = (long) stat.getBlockSize() * (long) stat.getAvailableBlocks();
-                if (availableSpace < VideoStorage.MIN_FREE_BYTES) {
-                    isNoSpaceError = true;
-                    return null;
-                }
-
-                String sanitizedTitle = (video != null && video.title != null)
-                        ? video.title.replaceAll("[\\\\/:*?\"<>|]", "_").trim()
-                        : targetVideoId;
-                if (sanitizedTitle.length() == 0) sanitizedTitle = targetVideoId;
-
-                File destinationFile = new File(downloadDir, sanitizedTitle + "_" + quality + "p.mp4");
-
-                // 3. Download using HttpClient with progress reporting
-                HttpClient.downloadToFile(streamUrl, destinationFile.getAbsolutePath(), timeout, new HttpClient.DownloadProgressListener() {
-                    private long lastUpdateTime = 0;
-                    private long lastUpdateBytes = 0;
-
-                    @Override
-                    public boolean onProgress(long bytesDownloaded, long totalBytes) {
-                        if (isCancelled()) return false;
-                        long currentTime = System.currentTimeMillis();
-                        if (lastUpdateTime == 0) {
-                            lastUpdateTime = currentTime;
-                            lastUpdateBytes = bytesDownloaded;
-                            return true;
-                        }
-
-                        long timeElapsed = currentTime - lastUpdateTime;
-                        if (timeElapsed >= 500) {
-                            long bytesSentInInterval = bytesDownloaded - lastUpdateBytes;
-                            int speedKB = 0;
-                            if (timeElapsed > 0) {
-                                speedKB = (int) ((bytesSentInInterval * 1000) / (timeElapsed * 1024));
-                            }
-                            int percent = -1;
-                            if (totalBytes > 0) {
-                                percent = (int) ((bytesDownloaded * 100) / totalBytes);
-                            }
-                            publishProgress(percent, speedKB, (int) (bytesDownloaded / 1024));
-                            lastUpdateTime = currentTime;
-                            lastUpdateBytes = bytesDownloaded;
-                        }
-                        return true;
-                    }
-                });
-
-                if (isCancelled()) return null;
-                return destinationFile;
-
-            } catch (Exception e) {
-                e.printStackTrace();
-                errorMessage = e.getMessage();
-                if (e instanceof IOException && errorMessage != null &&
-                        (errorMessage.toLowerCase().contains("no space left") || errorMessage.contains("ENOSPC"))) {
-                    isNoSpaceError = true;
-                }
-                return null;
-            }
-        }
-
-        @Override
-        protected void onProgressUpdate(Integer... values) {
-            if (isCancelled() || progressDialog == null || !progressDialog.isShowing()) return;
-
-            if (progressDialog.isIndeterminate()) {
-                progressDialog.setIndeterminate(false);
-                progressDialog.setMessage(getString(R.string.downloading));
-            }
-
-            if (values.length >= 2) {
-                int percent = values[0];
-                int speedKB = values[1];
-                if (percent >= 0) {
-                    progressDialog.setProgress(percent);
-                    progressDialog.setMessage(getString(R.string.download_speed_only, speedKB));
-                } else if (values.length >= 3) {
-                    double downloadedMB = values[2] / 1024.0;
-                    progressDialog.setMessage(String.format(getString(R.string.download_progress_mb), downloadedMB, speedKB));
-                }
-            }
-        }
-
-        @Override
-        protected void onPostExecute(File resultFile) {
-            if (progressDialog != null && progressDialog.isShowing()) {
-                progressDialog.dismiss();
-            }
-
-            if (isNoSpaceError) {
-                Toast.makeText(context, R.string.sd_card_space, Toast.LENGTH_LONG).show();
-                return;
-            }
-
-            if (resultFile != null && resultFile.exists()) {
-                Toast.makeText(context, getString(R.string.download_complete, resultFile.getName()), Toast.LENGTH_LONG).show();
-                // Notify system media scanner so the video appears in the Gallery/Videos app
-                try {
-                    sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(resultFile)));
-                } catch (Exception ignored) {}
-            } else {
-                if (errorMessage != null && errorMessage.length() > 0) {
-                    Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(context, R.string.download_failed, Toast.LENGTH_SHORT).show();
-                }
-            }
-        }
-
-        @Override
-        protected void onCancelled() {
-            if (progressDialog != null && progressDialog.isShowing()) {
-                progressDialog.dismiss();
-            }
-        }
-    }
-
     /**
      * Renders quality options selection dialog. Includes warning prompts for high quality choices
      * and duration restriction validations based on standard player behavior.
      */
     private void showQualityDialog() {
         if (video == null) {
-            Toast.makeText(context, R.string.wait_for_load, Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, "Please wait for video to load", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -2785,7 +1928,7 @@ public class VideoActivity extends Activity {
         }
     }
 
-    private class LoadVideoTask extends LegacyTask<String, Void, Video> {
+    private class LoadVideoTask extends AsyncTask<String, Void, Video> {
         private boolean contentUnavailable;
 
         @Override
@@ -2821,19 +1964,13 @@ public class VideoActivity extends Activity {
         }
     }
 
-    private class ResolveStreamTask extends LegacyTask<String, String, String> {
+    private class ResolveStreamTask extends AsyncTask<String, Void, String> {
         private VideoStream targetInstance;
         private VideoStream[] successInstance = new VideoStream[1];
         private String errorMessage;
         private boolean isFileNotFound;
         private String requestedQuality;
         private String taskQuality;
-        private final Manager.InstanceAttemptListener attemptListener = new Manager.InstanceAttemptListener() {
-            @Override
-            public void onInstanceAttempt(VideoStream instance) {
-                publishProgress(instance.getHost());
-            }
-        };
 
         ResolveStreamTask(VideoStream targetInstance) {
             this.targetInstance = targetInstance;
@@ -2847,6 +1984,7 @@ public class VideoActivity extends Activity {
         @Override
         protected void onPreExecute() {
             if (targetInstance == null) {
+                // Reuse the instance already picked by LoadVideoTask
                 if (videoStream == null) {
                     String quality = taskQuality != null ? taskQuality : config.getPreferredQuality();
                     videoStream = selectVideoStream(quality);
@@ -2883,7 +2021,7 @@ public class VideoActivity extends Activity {
                     try {
                         if (config.isConvertVideos() && targetInstance instanceof Conversion) {
                             if (isCancelled()) return null;
-                            return ((Conversion) targetInstance).getConvUrl(id, Codec.fromIndex(config.getConvertCodec()));
+                            return ((Conversion) targetInstance).getConvUrl(id, config.getConvertCodec());
                         }
                         if (isCancelled()) return null;
                         return targetInstance.getVideoUrl(id, quality, timeout);
@@ -2898,13 +2036,14 @@ public class VideoActivity extends Activity {
                         if (config.isConvertVideos() && targetInstance instanceof Conversion) {
                             Manager.getInstance().getConversion().remove((Conversion) targetInstance);
                         }
+                        // Set targetInstance to null to prevent the task from prioritizing it in subsequent Manager calls
                         targetInstance = null;
                     }
                 }
                 if (isCancelled()) return null;
                 if (config.isConvertVideos())
-                    return Manager.getInstance().getConvUrl(id, quality, Codec.fromIndex(config.getConvertCodec()), successInstance, attemptListener);
-                return Manager.getInstance().getVideoUrl(id, quality, timeout, successInstance, attemptListener);
+                    return Manager.getInstance().getConvUrl(id, quality, config.getConvertCodec(), targetInstance, successInstance);
+                return Manager.getInstance().getVideoUrl(id, quality, timeout, targetInstance, successInstance);
             } catch (java.io.FileNotFoundException e) {
                 isFileNotFound = true;
                 errorMessage = e.getMessage();
@@ -2912,14 +2051,6 @@ public class VideoActivity extends Activity {
             } catch (Exception e) {
                 errorMessage = e.getMessage();
                 return null;
-            }
-        }
-
-        @Override
-        protected void onProgressUpdate(String... values) {
-            if (isCancelled()) return;
-            if (values != null && values.length > 0 && values[0] != null) {
-                updatePlaybackViaText(values[0]);
             }
         }
 
@@ -2933,7 +2064,7 @@ public class VideoActivity extends Activity {
                     videoStream = successInstance[0];
                 }
                 VideoCache.putStream(videoId, resultUrl, requestedQuality, videoStream);
-                if (VideoStorage.isCachedVideoPath(context, resultUrl)) {
+                if (resultUrl.startsWith(Environment.getExternalStorageDirectory().getPath())) {
                     updatePlaybackViaText(getString(R.string.cache));
                     proceedPlay(resultUrl);
                 } else {
@@ -2957,7 +2088,7 @@ public class VideoActivity extends Activity {
                     if (targetInstance != null) {
                         Manager.getInstance().removeDeadInstance(targetInstance);
                     }
-                    Toast.makeText(context, R.string.all_instances_failed, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "All instances failed to provide video.", Toast.LENGTH_SHORT).show();
                 } else {
                     Toast.makeText(context, R.string.no_quality, Toast.LENGTH_SHORT).show();
                     /*resolvedQuality = "360";*/ videoBufferTimeout = 60000;
@@ -2980,41 +2111,18 @@ public class VideoActivity extends Activity {
                     Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show();
                 } else if (targetInstance != null) {
                     Manager.getInstance().removeDeadInstance(targetInstance);
-                    Toast.makeText(context, R.string.instance_connect_failed, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "Failed to connect to this instance.", Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(context, R.string.fetch_video_url_failed, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "Failed to fetch video URL", Toast.LENGTH_SHORT).show();
                 }
             }
         }
     }
 
-    /**
-     * Launches an external player for the given video URI.
-     * The loading spinner stays visible briefly so the video box shows as loading
-     * while the system "Open with" dialog is up; once the delay elapses the
-     * thumbnail and play button are restored, so returning from the player
-     * does not leave a blank box.
-     *
-     * @param data the video URI to open with an external application
-     */
-    private void launchExternalPlayer(Uri data) {
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(data, "video/mp4");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(intent);
-            addToHistory();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        externalPlayerHandler.removeCallbacks(externalPlayerRestoreRunnable);
-        externalPlayerHandler.postDelayed(externalPlayerRestoreRunnable, EXTERNAL_PLAYER_RESTORE_DELAY);
-    }
-
     private void proceedPlay(final String targetUrl) {
-        String playableUrl = VideoStorage.toPlayableUri(context, targetUrl);
-        boolean isLocal = VideoStorage.isCachedVideoPath(context, targetUrl);
-        boolean shouldStream = config.isStreamPlayback() || isLocal;
+        boolean isLocal = targetUrl.startsWith(Environment.getExternalStorageDirectory().getPath()) || targetUrl.startsWith("file://");
+        boolean forceDownload = config.isConvertVideos() && !isLocal;
+        boolean shouldStream = (config.isStreamPlayback() && !forceDownload) || isLocal;
 
         if (isLocal)
             updatePlaybackViaText(getString(R.string.cache));
@@ -3025,7 +2133,14 @@ public class VideoActivity extends Activity {
 
         if (config.isUseExternalPlayer()) {
             if (shouldStream) {
-                launchExternalPlayer(Uri.parse(playableUrl));
+                findViewById(R.id.video_loading).setVisibility(View.GONE);
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl));
+                intent.setDataAndType(Uri.parse(targetUrl), "video/mp4");
+                try {
+                    startActivity(intent);
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
             } else {
                 downloadVideoTask = new DownloadVideoTask();
                 downloadVideoTask.execute(targetUrl);
@@ -3037,7 +2152,7 @@ public class VideoActivity extends Activity {
             if (isActivityStopped) {
                 // Keep the background resolution running, but do not touch the UI/player yet.
                 // Save the URL, and let onResume handle the playback when the user returns.
-                videoUrl = shouldStream ? playableUrl : null;
+                videoUrl = shouldStream ? targetUrl : null;
                 if (!shouldStream) {
                     downloadVideoTask = new DownloadVideoTask();
                     downloadVideoTask.execute(targetUrl);
@@ -3049,9 +2164,9 @@ public class VideoActivity extends Activity {
             attachVideoListeners();
 
             if (shouldStream) {
-                videoUrl = playableUrl;
+                videoUrl = targetUrl;
                 videoView.setVisibility(View.VISIBLE);
-                loadVideoUri(playableUrl);
+                loadVideoUri(targetUrl);
             } else {
                 videoUrl = null;
                 downloadVideoTask = new DownloadVideoTask();
@@ -3060,9 +2175,9 @@ public class VideoActivity extends Activity {
         }
     }
 
-    private class DownloadVideoTask extends LegacyTask<String, Integer, File> {
+    private class DownloadVideoTask extends AsyncTask<String, Integer, File> {
         private TextView progressView;
-        private boolean storageUnavailable = false;
+        private boolean sdCardNotMounted = false;
         private boolean noSpaceError = false;
 
         @Override
@@ -3076,13 +2191,20 @@ public class VideoActivity extends Activity {
         @Override
         protected File doInBackground(String... params) {
             try {
-                String downloadUrl = params[0];
-                File videoFile = VideoStorage.getDownloadFile(context, videoId);
-                if (videoFile == null) {
-                    storageUnavailable = !VideoStorage.hasWritableStorage(context);
-                    noSpaceError = !storageUnavailable;
+                if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
+                    sdCardNotMounted = true;
                     return null;
                 }
+                File sdCard = Environment.getExternalStorageDirectory();
+                android.os.StatFs stat = new android.os.StatFs(sdCard.getPath());
+                long availableSpace = (long) stat.getBlockSize() * (long) stat.getAvailableBlocks();
+                if (availableSpace < 150L * 1024L * 1024L) { // 150 Megabytes
+                    noSpaceError = true;
+                    return null;
+                }
+
+                String downloadUrl = params[0];
+                File videoFile = getCachedVideoFile(videoId);
                 if (!videoFile.exists()) {
                     int timeout = config.isConvertVideos() ? HttpClient.CONVERSION_TIMEOUT : videoBufferTimeout;
                     HttpClient.downloadToFile(downloadUrl, videoFile.getAbsolutePath(), timeout, new HttpClient.DownloadProgressListener() {
@@ -3172,23 +2294,29 @@ public class VideoActivity extends Activity {
             if (isCancelled()) return;
             if (progressView != null) progressView.setVisibility(View.GONE);
 
-            if (storageUnavailable) {
+            if (sdCardNotMounted) {
                 resetVideo(); restoreVideoUI();
-                Toast.makeText(context, R.string.storage_unavailable, Toast.LENGTH_LONG).show();
+                Toast.makeText(context, R.string.sd_card, Toast.LENGTH_LONG).show();
                 return;
-            } else if (noSpaceError) {
+            } if (noSpaceError) {
                 resetVideo(); restoreVideoUI();
-                Toast.makeText(context, R.string.storage_space, Toast.LENGTH_LONG).show();
+                Toast.makeText(context, R.string.sd_card_space, Toast.LENGTH_LONG).show();
                 return;
             }
 
             if (videoFile != null) {
-                String playableUrl = VideoStorage.toPlayableUri(context, videoFile.getAbsolutePath());
                 if (config.isUseExternalPlayer()) {
-                    launchExternalPlayer(Uri.parse(playableUrl));
+                    findViewById(R.id.video_loading).setVisibility(View.GONE);
+                    Intent intent = new Intent(Intent.ACTION_VIEW);
+                    intent.setDataAndType(Uri.fromFile(videoFile), "video/mp4");
+                    try {
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
                 } else {
                     resetVideo();
-                    videoUrl = playableUrl;
+                    videoUrl = Uri.fromFile(videoFile).toString();
                     videoPlaying = true;
                     if (isActivityStopped) return;
                     applyOpenCoreLayoutFix();
@@ -3213,13 +2341,13 @@ public class VideoActivity extends Activity {
                     resolveStreamTask.execute(videoId);
                 } else {
                     restoreVideoUI();
-                    Toast.makeText(context, R.string.download_failed_retries, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "Download failed after multiple attempts.", Toast.LENGTH_SHORT).show();
                 }
             }
         }
     }
 
-    private class LoadCommentsTask extends LegacyTask<String, Void, List<Comment>> {
+    private class LoadCommentsTask extends AsyncTask<String, Void, List<Comment>> {
         @Override
         protected List<Comment> doInBackground(String... params) {
             try {
@@ -3257,53 +2385,7 @@ public class VideoActivity extends Activity {
         }
     }
 
-    private class LoadPersonalizedRelatedTask extends LegacyTask<String, Void, List<VideoInfo>> {
-        @Override
-        protected List<VideoInfo> doInBackground(String... params) {
-            try {
-                if (isCancelled()) return null;
-                Account account = AuthManager.getInstance().getAccount();
-                Auth auth = AuthManager.getInstance().getAuth();
-                if (account == null || auth == null) return null;
-                return auth.getPersonalizedRelated(account, params[0]);
-            } catch (Exception e) {
-                e.printStackTrace();
-                return null;
-            }
-        }
-
-        @Override
-        protected void onPostExecute(List<VideoInfo> result) {
-            if (isCancelled()) return;
-            if (result != null && !result.isEmpty()) {
-                TextView noRelatedView = (TextView) findViewById(R.id.no_related);
-                relatedVideos.clear();
-                relatedVideos.addAll(result);
-                relatedAdapter.notifyDataSetChanged();
-                relatedLoaded = true;
-                if (noRelatedView != null) noRelatedView.setVisibility(View.GONE);
-                relatedLoading.setVisibility(View.GONE);
-                triggerLayoutFix(relatedList);
-                return;
-            }
-            TextView noRelatedView = (TextView) findViewById(R.id.no_related);
-            if (video != null && video.related != null && !video.related.isEmpty()) {
-                relatedVideos.clear();
-                relatedVideos.addAll(video.related);
-                relatedAdapter.notifyDataSetChanged();
-                relatedLoading.setVisibility(View.GONE);
-                relatedLoaded = true;
-                if (noRelatedView != null) noRelatedView.setVisibility(View.GONE);
-                triggerLayoutFix(relatedList);
-            } else {
-                if (loadRelatedTask != null && loadRelatedTask.getStatus() != LegacyTask.Status.FINISHED) return;
-                loadRelatedTask = new LoadRelatedTask();
-                loadRelatedTask.execute(videoId);
-            }
-        }
-    }
-
-    private class LoadRelatedTask extends LegacyTask<String, Void, List<VideoInfo>> {
+    private class LoadRelatedTask extends AsyncTask<String, Void, List<VideoInfo>> {
         @Override
         protected List<VideoInfo> doInBackground(String... params) {
             try {
@@ -3335,170 +2417,6 @@ public class VideoActivity extends Activity {
             }
             relatedLoading.setVisibility(View.GONE);
             triggerLayoutFix(relatedList);
-        }
-    }
-
-    private class LoadRatingTask extends LegacyTask<String, Void, Integer> {
-        @Override
-        protected Integer doInBackground(String... params) {
-            try {
-                if (isCancelled()) return null;
-                Account account = AuthManager.getInstance().getAccount();
-                Auth auth = AuthManager.getInstance().getAuth();
-                if (account == null || auth == null) return null;
-                return auth.getRating(account, params[0]);
-            } catch (Exception e) {
-                e.printStackTrace();
-                return null;
-            }
-        }
-
-        @Override
-        protected void onPostExecute(Integer result) {
-            if (isCancelled()) return;
-            if (result != null) {
-                int rating = result;
-                if (rating != 1 && rating != -1) rating = 0;
-                currentRating = rating;
-                updateLikeDislikeUI();
-            }
-        }
-    }
-
-    private class RateVideoTask extends LegacyTask<String, Void, Boolean> {
-        private final int targetRating;
-
-        RateVideoTask(int targetRating) {
-            this.targetRating = targetRating;
-        }
-
-        @Override
-        protected void onPreExecute() {
-            ratingTaskRunning = true;
-            setRatingButtonsEnabled(false);
-        }
-
-        @Override
-        protected Boolean doInBackground(String... params) {
-            try {
-                if (isCancelled()) return null;
-                Account account = AuthManager.getInstance().getAccount();
-                Auth auth = AuthManager.getInstance().getAuth();
-                if (account == null || auth == null) return null;
-                auth.rateVideo(account, params[0], targetRating);
-                return Boolean.TRUE;
-            } catch (Exception e) {
-                e.printStackTrace();
-                return Boolean.FALSE;
-            }
-        }
-
-        @Override
-        protected void onPostExecute(Boolean success) {
-            if (isCancelled()) return;
-            ratingTaskRunning = false;
-            if (success != null && success) {
-                boolean wasLiked = currentRating == 1;
-                currentRating = targetRating;
-                if (displayedLikes > 0 && wasLiked != (targetRating == 1)) {
-                    displayedLikes += targetRating == 1 ? 1 : -1;
-                }
-                updateLikeDislikeUI();
-                updateLikeCountUI();
-            } else if (success != null) {
-                Toast.makeText(context, R.string.rating_failed, Toast.LENGTH_SHORT).show();
-            }
-            setRatingButtonsEnabled(true);
-        }
-
-        @Override
-        protected void onCancelled() {
-            ratingTaskRunning = false;
-            setRatingButtonsEnabled(true);
-        }
-    }
-
-    private class LoadSubscriptionTask extends LegacyTask<String, Void, Boolean> {
-        @Override
-        protected void onPreExecute() {
-            if (subscribeButton != null) subscribeButton.setEnabled(false);
-        }
-
-        @Override
-        protected Boolean doInBackground(String... params) {
-            try {
-                if (isCancelled()) return null;
-                Account account = AuthManager.getInstance().getAccount();
-                Auth auth = AuthManager.getInstance().getAuth();
-                if (account == null || auth == null) return null;
-                return auth.isSubscribed(account, params[0]) ? Boolean.TRUE : Boolean.FALSE;
-            } catch (Exception e) {
-                e.printStackTrace();
-                return null;
-            }
-        }
-
-        @Override
-        protected void onPostExecute(Boolean result) {
-            if (isCancelled()) return;
-            if (result != null) {
-                isSubscribedState = result;
-                updateSubscribeUI();
-            }
-            if (subscribeButton != null && !subscriptionTaskRunning) subscribeButton.setEnabled(true);
-        }
-
-        @Override
-        protected void onCancelled() {
-            if (subscribeButton != null && !subscriptionTaskRunning) subscribeButton.setEnabled(true);
-        }
-    }
-
-    private class SubscribeTask extends LegacyTask<String, Void, Boolean> {
-        private final boolean targetSubscribe;
-
-        SubscribeTask(boolean targetSubscribe) {
-            this.targetSubscribe = targetSubscribe;
-        }
-
-        @Override
-        protected void onPreExecute() {
-            subscriptionTaskRunning = true;
-            if (subscribeButton != null) subscribeButton.setEnabled(false);
-        }
-
-        @Override
-        protected Boolean doInBackground(String... params) {
-            try {
-                if (isCancelled()) return null;
-                Account account = AuthManager.getInstance().getAccount();
-                Auth auth = AuthManager.getInstance().getAuth();
-                if (account == null || auth == null) return null;
-                auth.manageSubscription(account, params[0], targetSubscribe);
-                return Boolean.TRUE;
-            } catch (Exception e) {
-                e.printStackTrace();
-                return Boolean.FALSE;
-            }
-        }
-
-        @Override
-        protected void onPostExecute(Boolean success) {
-            if (isCancelled()) return;
-            subscriptionTaskRunning = false;
-            if (success != null && success) {
-                isSubscribedState = targetSubscribe;
-                updateSubscribeUI();
-            } else if (success != null) {
-                Toast.makeText(context, R.string.subscription_failed, Toast.LENGTH_SHORT).show();
-            }
-            if (subscribeButton != null) subscribeButton.setEnabled(true);
-        }
-
-        @Override
-        protected void onCancelled() {
-            subscriptionTaskRunning = false;
-            if (subscribeButton != null) subscribeButton.setEnabled(true);
         }
     }
 }

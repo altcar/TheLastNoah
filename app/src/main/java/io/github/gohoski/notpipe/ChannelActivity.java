@@ -4,12 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.os.AsyncTask;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
-import android.view.KeyEvent;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -36,7 +36,6 @@ import io.github.gohoski.notpipe.data.Channel;
 import io.github.gohoski.notpipe.data.VideoInfo;
 import io.github.gohoski.notpipe.ui.VideoAdapter;
 import io.github.gohoski.notpipe.util.ImageLoader;
-import io.github.gohoski.notpipe.util.LegacyTask;
 
 /**
  * Created by Gleb on 12.03.2026.
@@ -115,15 +114,13 @@ public class ChannelActivity extends Activity {
             findViewById(R.id.for_you_loading).setVisibility(View.GONE);
             forYouList.setVisibility(View.VISIBLE);
 
-            int forYouLayout = forYouList instanceof GridView
-                    ? R.layout.item_video_noicon
-                    : R.layout.item_video_compact;
-            forYouAdapter = new VideoAdapter(context, forYouLayout, forYouVideos, true);
+            forYouAdapter = new VideoAdapter(context, R.layout.item_video_compact, forYouVideos, true);
             setAdapterForView(forYouList, forYouAdapter);
 
             forYouList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
                 @Override
                 public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                    ImageLoader.clearCache(); System.gc();
                     Intent intent = new Intent(ChannelActivity.this, VideoActivity.class);
                     intent.putExtra("ID", forYouVideos.get(position).id);
                     startActivity(intent);
@@ -212,34 +209,17 @@ public class ChannelActivity extends Activity {
             }
         }
         if (fetchedVideos != null) {
-            int layout = videosList instanceof GridView
-                    ? R.layout.item_video_noicon
-                    : R.layout.item_video_compact;
-            videosAdapter = new VideoAdapter(context, layout, fetchedVideos, true);
+            videosAdapter = new VideoAdapter(context, R.layout.item_video_compact, fetchedVideos, true);
             setAdapterForView(videosList, videosAdapter);
             videosList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
                 @Override
                 public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                    ImageLoader.clearCache(); System.gc();
                     Intent intent = new Intent(ChannelActivity.this, VideoActivity.class);
                     intent.putExtra("ID", fetchedVideos.get(position).id);
                     startActivity(intent);
                 }
             });
-        }
-    }
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        if (forYouList != null && forYouAdapter != null) {
-            for (int i = 0; i < forYouList.getChildCount(); i++) {
-                forYouAdapter.resetImageView(forYouList.getChildAt(i));
-            }
-        }
-        if (videosList != null && videosAdapter != null) {
-            for (int i = 0; i < videosList.getChildCount(); i++) {
-                videosAdapter.resetImageView(videosList.getChildAt(i));
-            }
         }
     }
 
@@ -319,7 +299,7 @@ public class ChannelActivity extends Activity {
         }
     }
 
-    private class LoadChannelTask extends LegacyTask<String, Void, Channel> {
+    private class LoadChannelTask extends AsyncTask<String, Void, Channel> {
         private boolean contentUnavailable;
 
         @Override
@@ -353,13 +333,7 @@ public class ChannelActivity extends Activity {
             channelId = channel.id;
 
             ((TextView) findViewById(R.id.title)).setText(channel.title);
-            TextView subscribersView = (TextView) findViewById(R.id.subscribers);
-            if (channel.subscriberCount < 1) {
-                subscribersView.setVisibility(View.GONE);
-            } else {
-                subscribersView.setVisibility(View.VISIBLE);
-                subscribersView.setText(getString(R.string.subscribers, Utils.formatNumber(context, channel.subscriberCount)));
-            }
+            ((TextView) findViewById(R.id.subscribers)).setText(getString(R.string.subscribers, Utils.formatNumber(context, channel.subscriberCount)));
             ((TextView) findViewById(R.id.description)).setText(channel.description);
             ImageLoader.loadImage(channel.thumbnail, ((ImageView) findViewById(R.id.thumbnail)), false);
             ImageLoader.loadImage(channel.banner, banner, false);
@@ -383,7 +357,7 @@ public class ChannelActivity extends Activity {
         }
     }
 
-    private class LoadChannelVideosFallbackTask extends LegacyTask<String, Void, Integer> {
+    private class LoadChannelVideosFallbackTask extends AsyncTask<String, Void, Integer> {
         @Override
         protected void onPreExecute() {
             findViewById(R.id.loading).setVisibility(View.VISIBLE);
@@ -456,7 +430,7 @@ public class ChannelActivity extends Activity {
         }
     }
 
-    private class LoadVideosTask extends LegacyTask<String, Void, List<VideoInfo>> {
+    private class LoadVideosTask extends AsyncTask<String, Void, List<VideoInfo>> {
         @Override
         protected void onPreExecute() {
             findViewById(R.id.videos_loading).setVisibility(View.VISIBLE);

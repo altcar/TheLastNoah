@@ -6,7 +6,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -22,9 +21,9 @@ import io.github.gohoski.notpipe.Utils;
  */
 public class HttpClient {
     public static final String USER_AGENT = "notPipe/" + BuildConfig.VERSION_NAME + " (https://github.com/gohoski/notPipe)";
-    private static final int TIMEOUT = 15000;
+    private static final int TIMEOUT = 20000;
     public static final int VIDEO_TIMEOUT = 60000;
-    public static final int CONVERSION_TIMEOUT = 90000;
+    public static final int CONVERSION_TIMEOUT = 300000;
 
     public interface DownloadProgressListener {
         /**
@@ -34,6 +33,7 @@ public class HttpClient {
         boolean onProgress(long bytesDownloaded, long totalBytes);
     }
 
+    @SuppressWarnings("ConstantConditions") // A notice about inputStream being null appears on Android Studio
     public static InputStream execute(HttpRequest request) throws IOException {
         return execute(request, TIMEOUT);
     }
@@ -45,29 +45,24 @@ public class HttpClient {
      * @return InputStream with the response
      * @throws IOException If there's an error executing the request
      */
+    @SuppressWarnings("ConstantConditions")
     public static InputStream execute(HttpRequest request, int timeout) throws IOException {
-        return execute(request, timeout, 0);
-    }
-
-    private static InputStream execute(HttpRequest request, int timeout, int retryCount) throws IOException {
         Utils.waitForConnection(NotPipe.getAppContext());
         HttpURLConnection connection = null;
         try {
             URL url = new URL(request.getBaseUrl() + request.getEndpoint());
             Log.d("HttpClient", url.toString());
+            String urlStr = url.toString().toLowerCase();
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod(request.getMethod());
-            connection.setConnectTimeout(10000);
+            connection.setConnectTimeout(9999);
             connection.setReadTimeout(timeout);
 
             connection.setRequestProperty("User-Agent", USER_AGENT);
-
-            // Apply all custom headers from HttpRequest
             for (Map.Entry<String, String> entry : request.getHeaders().entrySet()) {
                 connection.setRequestProperty(entry.getKey(), entry.getValue());
             }
 
-            // Write POST/PUT body if present
             if (request.getBody() != null && request.getBody().length() > 0) {
                 connection.setDoOutput(true);
                 if (!request.getHeaders().containsKey("Content-Type"))
@@ -76,35 +71,19 @@ public class HttpClient {
                 connection.setFixedLengthStreamingMode(postData.length);
                 OutputStream os = connection.getOutputStream();
                 os.write(postData);
-                os.flush();
-                os.close();
-            }
+                os.flush(); os.close();
+            }/* else if ("POST".equals(request.getMethod())) {
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(0);
+            }*/
 
-            int status;
-            try {
-                status = connection.getResponseCode();
-            } catch (IOException e) {
-                String msg = e.getMessage();
-                if (msg != null && msg.toLowerCase().contains("authentication challenge")) {
-                    String errorBody = null;
-                    try { errorBody = streamToString(connection.getErrorStream()); } catch (Exception ignored) {}
-                    connection.disconnect();
-                    throw new HttpException(401, "HTTP 401 " + url + " (authentication challenge is null)", errorBody);
-                }
-                throw e;
-            }
-
-            // If the socket was dropped by the server or connection pool, retry once with full request data
-            if (status == -1) {
-                connection.disconnect();
-                if (retryCount < 1) {
-                    Log.w("HttpClient", "Received HTTP -1 (stale connection), retrying request: " + url);
-                    return execute(request, timeout, retryCount + 1);
-                }
-                throw new HttpException(-1, "HTTP -1 (Connection dropped or invalid response) " + url, null);
-            }
-
+            int status = connection.getResponseCode();
             if (status >= 200 && status < 300) {
+                String contentType = connection.getContentType();
+                if (urlStr.contains("&codec=") && contentType != null && contentType.startsWith("application/json")) {
+                    connection.disconnect();
+                    throw new VideoTooLongException("Video is too long!");
+                }
                 return new ConnectionInputStream(connection.getInputStream(), connection);
             } else {
                 InputStream errorStream = connection.getErrorStream();
@@ -198,16 +177,7 @@ public class HttpClient {
             connection.setReadTimeout(timeout);
             connection.setRequestProperty("User-Agent", USER_AGENT);
             connection.setInstanceFollowRedirects(false);
-            int status;
-            try {
-                status = connection.getResponseCode();
-            } catch (IOException e) {
-                String msg = e.getMessage();
-                if (msg != null && msg.toLowerCase().indexOf("authentication challenge") != -1) {
-                    throw new HttpException(401, "HTTP 401 " + url + " (authentication challenge is null)", null);
-                }
-                throw e;
-            }
+            int status = connection.getResponseCode();
             if (status == 404) {
                 throw new FileNotFoundException("Video quality not available (HTTP 404)");
             }
@@ -228,14 +198,14 @@ public class HttpClient {
      */
     private static String streamToString(InputStream is) throws IOException {
         if (is == null) return "";
-        InputStreamReader reader = new InputStreamReader(is, "UTF-8");
-        StringBuilder sb = new StringBuilder(4096);
-        char[] buf = new char[4096];
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         int nRead;
-        while ((nRead = reader.read(buf, 0, buf.length)) != -1) {
-            sb.append(buf, 0, nRead);
+        byte[] data = new byte[1024];
+        while ((nRead = is.read(data, 0, data.length)) != -1) {
+            buffer.write(data, 0, nRead);
         }
-        return sb.toString();
+        buffer.flush();
+        return new String(buffer.toByteArray(), "UTF-8");
     }
 
     /**
@@ -276,17 +246,12 @@ public class HttpClient {
     public static void downloadToFile(String urlString, String outputPath, int timeout, DownloadProgressListener listener) throws IOException {
         HttpRequest request = new HttpRequest(urlString, "");
         InputStream in = null;
-        java.io.FileOutputStream fos = null;
-        java.io.BufferedOutputStream bout = null;
+        java.io.FileOutputStream out = null;
         java.io.File file = new java.io.File(outputPath);
         boolean success = false;
-
-        // Read in up to 16 KB chunks, collect them into a 64 KB memory buffer before writing to disk
-        final int READ_BUFFER_SIZE = 16384;
-        final int WRITE_BUFFER_SIZE = 65536;
-
         try {
             in = execute(request, timeout);
+            // Get content length if available (may be -1 for chunked transfers)
             long totalBytes = -1;
             if (in instanceof ConnectionInputStream) {
                 totalBytes = ((ConnectionInputStream) in).getContentLength();
@@ -295,16 +260,12 @@ public class HttpClient {
             if (parent != null && !parent.exists()) {
                 parent.mkdirs();
             }
-
-            fos = new java.io.FileOutputStream(file);
-            bout = new java.io.BufferedOutputStream(fos, WRITE_BUFFER_SIZE);
-
-            byte[] buffer = new byte[READ_BUFFER_SIZE];
+            out = new java.io.FileOutputStream(file);
+            byte[] buffer = new byte[8192];
             int bytesRead;
             long bytesDownloaded = 0;
-
-            while ((bytesRead = in.read(buffer, 0, READ_BUFFER_SIZE)) != -1) {
-                bout.write(buffer, 0, bytesRead);
+            while ((bytesRead = in.read(buffer)) != -1) {
+                out.write(buffer, 0, bytesRead);
                 bytesDownloaded += bytesRead;
                 if (listener != null) {
                     if (!listener.onProgress(bytesDownloaded, totalBytes)) {
@@ -312,27 +273,14 @@ public class HttpClient {
                     }
                 }
             }
-
-            // Push any remaining bytes from the 64 KB Java buffer out to the file
-            bout.flush();
-            // Sync file descriptor to ensure data is committed to SD card before returning
-            try {
-                fos.getFD().sync();
-            } catch (Exception ignored) {}
-
+            out.flush();
             success = true;
         } finally {
-            if (in != null) {
+            if (in != null)
                 try { in.close(); } catch (IOException ignored) {}
-            }
-            if (bout != null) {
-                try { bout.close(); } catch (IOException ignored) {}
-            } else if (fos != null) {
-                try { fos.close(); } catch (IOException ignored) {}
-            }
-            if (!success && file.exists()) {
-                file.delete();
-            }
+            if (out != null)
+                try { out.close(); } catch (IOException ignored) {}
+            if (!success && file.exists()) file.delete();
         }
     }
 }

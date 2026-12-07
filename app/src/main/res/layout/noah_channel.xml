@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:orientation="horizontal" android:padding="10dp" android:minHeight="52dp"
+  android:gravity="center_vertical" android:background="@drawable/noah_card">
+  <ImageView android:id="@+id/ch_logo" android:layout_width="34dp" android:layout_height="34dp"
+    android:scaleType="centerInside" android:background="#0f0f0f" android:layout_marginRight="10dp"/>
+  <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+    android:layout_height="wrap_content" android:orientation="vertical">
+    <TextView android:id="@+id/ch_name" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:textColor="#fff" android:textSize="14sp"
+      android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/ch_group" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:textColor="#777" android:textSize="11sp"
+      android:maxLines="1"/>
+  </LinearLayout>
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:text="▶" android:textColor="#ff6b00" android:textSize="14sp" android:layout_marginLeft="8dp"/>
+</LinearLayout>

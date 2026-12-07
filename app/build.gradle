@@ -1,54 +1,49 @@
 apply plugin: 'com.android.application'
-apply plugin: 'AndResGuard'
 
 android {
     compileSdkVersion 29
-    buildToolsVersion "25.0.0"
     defaultConfig {
-        applicationId "io.github.gohoski.notpipe"
-        minSdkVersion 1
-        //noinspection OldTargetApi
-        targetSdkVersion 25
-        versionCode 6
-        versionName "0.4.0dev"
-        setProperty("archivesBaseName", "notPipe-$versionName") //e.g. notPipe-0.1.0-release.apk
+        applicationId "com.lastnoah.theapp"
+        minSdkVersion 10
+        targetSdkVersion 29
+        versionCode 1
+        versionName "1.0.0"
+        setProperty("archivesBaseName", "TheLastNoah-$versionName")
+        multiDexEnabled true
     }
     buildTypes {
         release {
-            //Optimizations totally work down to API 1 and result in smaller file size.
-            shrinkResources true //reduces apk size removing unused code
-            minifyEnabled true //increase performance optimizing dex files (obfuscation)
+            shrinkResources true
+            minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.debug
         }
     }
     lintOptions {
         disable 'MissingTranslation'
     }
-}
-
-repositories {
-    maven { url "https://maven.aliyun.com/repository/jcenter" }
-}
-
-andResGuard {
-    mappingFile = null
-    use7zip = true
-    useSign = true
-    keepRoot = false
-    whiteList = [
-        "R.drawable.main_icon"
-    ]
-    compressFilePattern = [
-        "*.png",
-        "*.jpg",
-        "*.jpeg",
-        "*.gif",
-    ]
-    sevenzip {
-        artifact = 'com.tencent.mm:SevenZip:1.2.15'
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
     }
-    digestalg = "SHA-1"
+    dexOptions {
+        javaMaxHeapSize "4g"
+    }
+    packagingOptions {
+        exclude 'META-INF/DEPENDENCIES'
+        exclude 'META-INF/LICENSE'
+        exclude 'META-INF/LICENSE.txt'
+        exclude 'META-INF/license.txt'
+        exclude 'META-INF/NOTICE'
+        exclude 'META-INF/NOTICE.txt'
+        exclude 'META-INF/notice.txt'
+        exclude 'META-INF/ASL2.0'
+        exclude 'META-INF/*.kotlin_module'
+    }
 }
 
-dependencies {}
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:1.1.5'
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation 'org.jsoup:jsoup:1.15.3'
+}

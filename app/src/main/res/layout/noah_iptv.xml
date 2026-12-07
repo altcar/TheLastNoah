@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="match_parent"
+  android:orientation="vertical" android:background="#0a0a0a" android:padding="14dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:layout_marginBottom="8dp">
+    <EditText android:id="@+id/playlist_input" android:layout_width="0dp" android:layout_weight="1"
+      android:layout_height="52dp" android:background="@drawable/noah_input"
+      android:textColor="#fff" android:textColorHint="#666"
+      android:hint="https://...playlist.m3u  (iptv.org)" android:textSize="14sp"
+      android:paddingLeft="12dp" android:paddingRight="12dp" android:singleLine="true"
+      android:inputType="textUri" android:focusable="true"/>
+    <Button android:id="@+id/load_btn" android:layout_width="wrap_content" android:layout_height="52dp"
+      android:layout_marginLeft="7dp" android:background="@drawable/noah_button"
+      android:text="LOAD" android:textColor="#fff" android:textStyle="bold"
+      android:paddingLeft="14dp" android:paddingRight="14dp" android:focusable="true"/>
+    <Button android:id="@+id/clipboard_btn" android:layout_width="52dp" android:layout_height="52dp"
+      android:layout_marginLeft="5dp" android:background="@drawable/noah_button_dark"
+      android:text="📋" android:textColor="#ff6b00" android:focusable="true"/>
+  </LinearLayout>
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:text="Long-press a channel to filter by group" android:textColor="#666"
+    android:textSize="11sp" android:layout_marginBottom="6dp"/>
+  <ProgressBar android:id="@+id/loading_bar" android:layout_width="wrap_content"
+    android:layout_height="wrap_content" android:layout_gravity="center" android:visibility="gone"/>
+  <TextView android:id="@+id/status_text" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:textColor="#999" android:textSize="13sp"
+    android:padding="8dp" android:visibility="gone"/>
+  <ListView android:id="@+id/channel_list" android:layout_width="match_parent"
+    android:layout_height="0dp" android:layout_weight="1" android:divider="#1d1d1d"
+    android:dividerHeight="1px" android:scrollbars="vertical" android:listSelector="#2a2010"/>
+  <TextView android:id="@+id/page_indicator" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:textColor="#666" android:textSize="11sp"
+    android:gravity="center" android:padding="4dp"/>
+</LinearLayout>
