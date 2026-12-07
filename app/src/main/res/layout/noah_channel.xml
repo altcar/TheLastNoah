@@ -14,6 +14,9 @@
       android:layout_height="wrap_content" android:textColor="#777" android:textSize="11sp"
       android:maxLines="1"/>
   </LinearLayout>
+  <TextView android:id="@+id/ch_health" android:layout_width="wrap_content"
+    android:layout_height="wrap_content" android:text="○" android:textColor="#555"
+    android:textSize="12sp" android:layout_marginLeft="6dp"/>
   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-    android:text="▶" android:textColor="#ff6b00" android:textSize="14sp" android:layout_marginLeft="8dp"/>
+    android:text="▶" android:textColor="#ff6b00" android:textSize="14sp" android:layout_marginLeft="6dp"/>
 </LinearLayout>

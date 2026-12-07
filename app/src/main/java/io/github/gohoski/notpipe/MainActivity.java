@@ -151,6 +151,13 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
         }
         searchQuery.dismissDropDown();
 
+        // The Last Noah: remote-controlled search from phone
+        String remoteQuery = getIntent().getStringExtra("noah_search");
+        if (remoteQuery != null && !remoteQuery.trim().isEmpty()) {
+            searchQuery.setText(remoteQuery.trim());
+            try { searchQuery.setSelection(remoteQuery.trim().length()); } catch (Exception e) {}
+        }
+
         searchQuery.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void afterTextChanged(Editable s) {}

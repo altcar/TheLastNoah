@@ -27,7 +27,7 @@ public class NoahMainActivity extends Activity {
 
     // UI
     private LinearLayout menuLayout, statusBar;
-    private Button mbtnYouTube, mbtnIPTV, mbtnMirror, mbtnRemote;
+    private Button mbtnYouTube, mbtnIPTV, mbtnMirror, mbtnRemote, mbtnPhone;
     private TextView ipText, pairingText, wanText, cacheText;
 
     // Servers
@@ -57,12 +57,15 @@ public class NoahMainActivity extends Activity {
         mbtnIPTV = (Button) findViewById(R.id.mbtn_iptv);
         mbtnMirror = (Button) findViewById(R.id.mbtn_mirror);
         mbtnRemote = (Button) findViewById(R.id.mbtn_remote);
+        mbtnPhone = (Button) findViewById(R.id.mbtn_phone);
 
         // Focusable for D-pad
         for (Button b : new Button[]{mbtnYouTube, mbtnIPTV, mbtnMirror, mbtnRemote}) {
             b.setFocusable(true);
             b.setFocusableInTouchMode(false);
         }
+        mbtnPhone.setFocusable(true);
+        mbtnPhone.setFocusableInTouchMode(false);
 
         mbtnYouTube.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -83,6 +86,9 @@ public class NoahMainActivity extends Activity {
         });
         mbtnRemote.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showPairingInfo(); }
+        });
+        mbtnPhone.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(NoahMainActivity.this, NoahMirrorActivity.class)); }
         });
 
         ipText.setText("IP: " + localIp);

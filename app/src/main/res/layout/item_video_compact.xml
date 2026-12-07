@@ -4,7 +4,9 @@
     android:layout_height="wrap_content"
     xmlns:tools="http://schemas.android.com/tools"
     android:orientation="horizontal"
-    android:descendantFocusability="blocksDescendants">
+    android:focusable="true"
+    android:focusableInTouchMode="false"
+    android:background="@drawable/noah_focus">
     <!-- Normal portrait layout for phones -->
     <FrameLayout
         android:layout_width="130dp"

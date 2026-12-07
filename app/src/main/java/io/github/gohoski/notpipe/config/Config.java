@@ -180,10 +180,16 @@ public class Config {
      * when all instance lists are empty.
      */
     public void applyDefaults() {
-        ytApiLegacyInstances.add("http://45.132.96.44:2823");
-
-        updateInstancesFromUrl = true;
-        instancesUpdateUrl = "http://144.31.189.129/notPipe.json";
+        // Working public Invidious instances (HTTPS only — required on Android 9+).
+        invidiousInstances.add("https://yt.chocolatemoo53.com");
+        invidiousInstances.add("https://inv.nadeko.net");
+        invidiousInstances.add("https://invidious.tiekoetter.com");
+        invidiousInstances.add("https://invidious.nerdvpn.de");
+        // Working Piped instances (HTTPS only)
+        pipedInstances.add("https://pipedapi.kavin.rocks,https://pipedapi.kavin.rocks");
+        pipedInstances.add("https://pipedapi.tokhmi.xyz,https://pipedapi.tokhmi.xyz");
+        // Disable the old cleartext instance-list URL (Android 9+ blocks HTTP).
+        updateInstancesFromUrl = false;
         updateFrequency = 1;
         streamPlayback = true;
         fullscreenRotateLandscape = true;

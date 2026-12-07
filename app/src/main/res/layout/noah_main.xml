@@ -30,24 +30,31 @@
       android:textColor="#888" android:textSize="12sp" android:layout_marginBottom="26dp"/>
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
       android:orientation="horizontal" android:layout_marginBottom="12dp">
-      <Button android:id="@+id/mbtn_yt" android:text="▶  YouTube"
+      <Button android:id="@+id/mbtn_yt" android:nextFocusRight="@+id/mbtn_iptv" android:nextFocusDown="@+id/mbtn_mirror" android:text="▶  YouTube"
         android:layout_width="178dp" android:layout_height="86dp" android:layout_marginRight="12dp"
         android:background="@drawable/noah_button" android:textColor="#fff" android:textSize="16sp"
         android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
-      <Button android:id="@+id/mbtn_iptv" android:text="▤  IPTV"
+      <Button android:id="@+id/mbtn_iptv" android:nextFocusLeft="@+id/mbtn_yt" android:nextFocusDown="@+id/mbtn_remote" android:text="▤  IPTV"
         android:layout_width="178dp" android:layout_height="86dp"
         android:background="@drawable/noah_button" android:textColor="#fff" android:textSize="16sp"
         android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
     </LinearLayout>
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
       android:orientation="horizontal" android:layout_marginBottom="12dp">
-      <Button android:id="@+id/mbtn_mirror" android:text="▣  Screen Mirror"
+      <Button android:id="@+id/mbtn_mirror" android:nextFocusRight="@+id/mbtn_remote" android:nextFocusUp="@+id/mbtn_yt" android:nextFocusDown="@+id/mbtn_phone" android:text="▣  Screen Mirror"
         android:layout_width="178dp" android:layout_height="86dp" android:layout_marginRight="12dp"
         android:background="@drawable/noah_button" android:textColor="#fff" android:textSize="15sp"
         android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
-      <Button android:id="@+id/mbtn_remote" android:text="≡  Remote"
+      <Button android:id="@+id/mbtn_remote" android:nextFocusLeft="@+id/mbtn_mirror" android:nextFocusUp="@+id/mbtn_iptv" android:nextFocusDown="@+id/mbtn_phone" android:text="≡  Remote"
         android:layout_width="178dp" android:layout_height="86dp"
         android:background="@drawable/noah_button_dark" android:textColor="#ff6b00" android:textSize="15sp"
+        android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:orientation="horizontal">
+      <Button android:id="@+id/mbtn_phone" android:nextFocusUp="@+id/mbtn_mirror" android:text="📱  STREAM FROM PHONE"
+        android:layout_width="368dp" android:layout_height="72dp"
+        android:background="@drawable/noah_button_dark" android:textColor="#64dcff" android:textSize="15sp"
         android:textStyle="bold" android:focusable="true" android:focusableInTouchMode="false"/>
     </LinearLayout>
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"

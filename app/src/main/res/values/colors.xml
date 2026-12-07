@@ -4,4 +4,7 @@
     <color name="colorPrimaryDark">#00574B</color>
     <color name="colorAccent">#D81B60</color>
     <color name="background">#000</color>
+    <color name="noah_focus_on">#4DFF6B00</color>
+    <color name="noah_selected">#3D2B1F</color>
+    <color name="noah_pressed">#40FF6B00</color>
 </resources>

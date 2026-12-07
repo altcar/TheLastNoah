@@ -67,7 +67,10 @@ public class NoahMirrorActivity extends Activity {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null && cm.hasText()) {
                 String text = cm.getText().toString().trim();
-                if (text.contains(".m3u8")) urlInput.setText(text);
+                if (text.contains(".m3u8") || text.contains(".mp4") || text.contains(".mkv")
+                        || text.startsWith("http://") || text.startsWith("https://")) {
+                    urlInput.setText(text);
+                }
             }
         } catch (Exception e) { /* ignore */ }
     }
@@ -79,8 +82,9 @@ public class NoahMirrorActivity extends Activity {
             statusText.setVisibility(View.VISIBLE);
             return;
         }
-        if (!url.contains(".m3u8") && !url.contains("m3u8")) {
-            statusText.setText("URL must be an HLS .m3u8 stream");
+        // Accept HLS (.m3u8), direct MP4/WebM, or any http(s) video URL
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            statusText.setText("Enter a direct http(s) video URL");
             statusText.setVisibility(View.VISIBLE);
             return;
         }

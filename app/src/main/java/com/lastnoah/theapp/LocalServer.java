@@ -2,6 +2,7 @@ package com.lastnoah.theapp;
 
 import fi.iki.elonen.NanoHTTPD;
 import android.text.ClipboardManager;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -51,6 +52,7 @@ public class LocalServer extends NanoHTTPD {
             if ("/key".equals(uri))          return handleKey(session);
             if ("/clipboard".equals(uri))    return handleClipboard(session);
             if ("/goto".equals(uri))          return handleGoto(session);
+            if ("/search".equals(uri))        return handleSearch(session);
             if ("/status".equals(uri))        return handleStatus();
             if ("/".equals(uri))              return serveRemoteUI();
         } catch (Exception e) {
@@ -97,6 +99,22 @@ public class LocalServer extends NanoHTTPD {
         uiHandler.post(new Runnable() {
             @Override public void run() {
                 if (modeListener != null) modeListener.onModeSwitch(mode, param);
+            }
+        });
+        return newFixedLengthResponse("OK");
+    }
+
+    private Response handleSearch(IHTTPSession session) {
+        final String q = session.getParms().get("q");
+        if (q == null || q.trim().isEmpty()) return newFixedLengthResponse("FAIL\nno query");
+        uiHandler.post(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent i = new Intent(NoahApp.get(), io.github.gohoski.notpipe.MainActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    i.putExtra("noah_search", q.trim());
+                    NoahApp.get().startActivity(i);
+                } catch (Exception e) { Log.e(TAG, "search", e); }
             }
         });
         return newFixedLengthResponse("OK");

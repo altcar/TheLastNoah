@@ -4,6 +4,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import android.content.Intent;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -126,6 +128,24 @@ public class WanRelayClient {
             listener.onWanActivity();
         } else if ("goto".equals(action) || "mode".equals(action)) {
             listener.onModeSwitch(value, null);
+        } else if ("youtubesearch".equals(action)) {
+            // Remote website typed a search term - search from the TV's own IP
+            try {
+                Intent i = new Intent(NoahApp.get(), io.github.gohoski.notpipe.MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                i.putExtra("noah_search", value.trim());
+                NoahApp.get().startActivity(i);
+            } catch (Exception e) { Log.e(TAG, "youtubesearch", e); }
+            listener.onWanActivity();
+        } else if ("youtubeplay".equals(action)) {
+            // Remote web UI selected a YouTube video - launch notPipe VideoActivity
+            try {
+                Intent i = new Intent(NoahApp.get(), io.github.gohoski.notpipe.VideoActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                i.putExtra("ID", value.trim());
+                NoahApp.get().startActivity(i);
+            } catch (Exception e) { Log.e(TAG, "youtubeplay", e); }
+            listener.onWanActivity();
         } else if ("type".equals(action)) {
             if (!value.isEmpty()) NoahKeySim.typeText(value);
             listener.onWanActivity();

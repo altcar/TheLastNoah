@@ -4,7 +4,9 @@
     android:layout_height="wrap_content"
     xmlns:tools="http://schemas.android.com/tools"
     android:orientation="vertical"
-    android:descendantFocusability="blocksDescendants">
+    android:focusable="true"
+    android:focusableInTouchMode="false"
+    android:background="@drawable/noah_focus">
 
     <FrameLayout
         android:layout_width="fill_parent"

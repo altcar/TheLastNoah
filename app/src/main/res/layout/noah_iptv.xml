@@ -17,6 +17,9 @@
     <Button android:id="@+id/clipboard_btn" android:layout_width="52dp" android:layout_height="52dp"
       android:layout_marginLeft="5dp" android:background="@drawable/noah_button_dark"
       android:text="📋" android:textColor="#ff6b00" android:focusable="true"/>
+    <Button android:id="@+id/lists_btn" android:layout_width="52dp" android:layout_height="52dp"
+      android:layout_marginLeft="5dp" android:background="@drawable/noah_button_dark"
+      android:text="☰" android:textColor="#64dcff" android:focusable="true"/>
   </LinearLayout>
   <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
     android:text="Long-press a channel to filter by group" android:textColor="#666"
@@ -28,7 +31,10 @@
     android:padding="8dp" android:visibility="gone"/>
   <ListView android:id="@+id/channel_list" android:layout_width="match_parent"
     android:layout_height="0dp" android:layout_weight="1" android:divider="#1d1d1d"
-    android:dividerHeight="1px" android:scrollbars="vertical" android:listSelector="#2a2010"/>
+    android:dividerHeight="1px" android:scrollbars="vertical" android:listSelector="@drawable/noah_focus"
+    android:focusable="true" android:focusableInTouchMode="false">
+    <requestFocus />
+  </ListView>
   <TextView android:id="@+id/page_indicator" android:layout_width="match_parent"
     android:layout_height="wrap_content" android:textColor="#666" android:textSize="11sp"
     android:gravity="center" android:padding="4dp"/>

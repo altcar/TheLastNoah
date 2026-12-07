@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen.faketouch" android:required="false" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <application
         android:name="com.lastnoah.theapp.NoahApp"
@@ -13,7 +15,8 @@
         android:icon="@drawable/main_icon"
         android:logo="@drawable/actionbar_logo"
         android:label="@string/app_name"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true">
         <activity
             android:label="@string/app_name"
             android:name="com.lastnoah.theapp.NoahMainActivity"
@@ -27,14 +30,17 @@
         <activity
             android:name="io.github.gohoski.notpipe.MainActivity"
             android:label="@string/app_name"
+            android:screenOrientation="landscape"
             android:configChanges="keyboardHidden|orientation|screenSize" />
         <activity
             android:name="io.github.gohoski.notpipe.VideoActivity"
             android:label="@string/app_name"
+            android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout" />
         <activity
             android:name="io.github.gohoski.notpipe.ChannelActivity"
-            android:label="@string/channel" />
+            android:label="@string/channel"
+            android:screenOrientation="landscape" />
         <activity
             android:name="com.lastnoah.theapp.NoahPlayerActivity"
             android:label="@string/app_name"
@@ -52,6 +58,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity
             android:name="io.github.gohoski.notpipe.SettingsActivity"
-            android:label="@string/settings" />
+            android:label="@string/settings"
+            android:screenOrientation="landscape" />
     </application>
 </manifest>

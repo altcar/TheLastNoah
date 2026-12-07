@@ -6,15 +6,6 @@
     android:orientation="vertical">
     <!-- Normal portrait layout -->
 
-    <!--This invisible view steals the initial focus so the keyboard
-      doesn't pop up on start, but allows the ListView to be
-      focused normally via D-pad.-->
-    <View
-        android:layout_width="0px"
-        android:layout_height="0px"
-        android:focusable="true"
-        android:focusableInTouchMode="true"/>
-
     <LinearLayout
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
@@ -87,5 +78,10 @@
         android:scrollbarStyle="outsideOverlay"
         tools:listitem="@layout/item_video"
         android:clickable="true"
-        android:choiceMode="none" />
+        android:focusable="true"
+        android:focusableInTouchMode="false"
+        android:listSelector="@drawable/noah_focus"
+        android:choiceMode="none" >
+        <requestFocus />
+    </ListView>
 </LinearLayout>
