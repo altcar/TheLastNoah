@@ -68,7 +68,8 @@ public class NoahMirrorActivity extends Activity {
             if (cm != null && cm.hasText()) {
                 String text = cm.getText().toString().trim();
                 if (text.contains(".m3u8") || text.contains(".mp4") || text.contains(".mkv")
-                        || text.startsWith("http://") || text.startsWith("https://")) {
+                        || text.startsWith("http://") || text.startsWith("https://")
+                        || text.startsWith("rtsp://")) {
                     urlInput.setText(text);
                 }
             }
@@ -82,9 +83,9 @@ public class NoahMirrorActivity extends Activity {
             statusText.setVisibility(View.VISIBLE);
             return;
         }
-        // Accept HLS (.m3u8), direct MP4/WebM, or any http(s) video URL
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            statusText.setText("Enter a direct http(s) video URL");
+        // Accept HLS (.m3u8), direct MP4/WebM, RTSP, or any http(s) video URL
+        if (!url.startsWith("http://") && !url.startsWith("https://") && !url.startsWith("rtsp://")) {
+            statusText.setText("Enter an http(s), rtsp:// or .m3u8 video URL");
             statusText.setVisibility(View.VISIBLE);
             return;
         }

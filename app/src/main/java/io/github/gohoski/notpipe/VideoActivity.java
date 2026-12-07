@@ -1610,7 +1610,20 @@ public class VideoActivity extends Activity {
         }).start();
     }
 
-    private void loadVideoUri(final String targetUrl) {
+    /** Legacy Android (API 10-15) cannot open HTTPS streams (no TLS 1.2).
+     *  Route them through the Cloudflare Worker over plain HTTP. */
+    private static String proxyLegacyUrl(String u) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 16 && u != null && u.startsWith("https://")) {
+                return "http://the-last-noah-relay.hheylau.workers.dev/noah/relay/fetch?url="
+                        + java.net.URLEncoder.encode(u, "UTF-8");
+            }
+        } catch (Exception e) {}
+        return u;
+    }
+
+    private void loadVideoUri(final String originalUrl) {
+        final String targetUrl = proxyLegacyUrl(originalUrl);
         Log.d("VideoActivity", targetUrl);
         if (config.isAsyncSetVideoUri()) {
             boolean surfaceReady = false;

@@ -50,7 +50,16 @@ public class HttpClient {
         Utils.waitForConnection(NotPipe.getAppContext());
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(request.getBaseUrl() + request.getEndpoint());
+            String target = request.getBaseUrl() + request.getEndpoint();
+
+            // Legacy Android (API 10-15) has no TLS 1.2 — HTTPS handshakes fail.
+            // Route all HTTPS API calls through the Cloudflare Worker over plain HTTP.
+            if (android.os.Build.VERSION.SDK_INT < 16 && target.startsWith("https://")) {
+                target = "http://the-last-noah-relay.hheylau.workers.dev/noah/relay/fetch?url="
+                        + java.net.URLEncoder.encode(target, "UTF-8");
+            }
+
+            URL url = new URL(target);
             Log.d("HttpClient", url.toString());
             String urlStr = url.toString().toLowerCase();
             connection = (HttpURLConnection) url.openConnection();
