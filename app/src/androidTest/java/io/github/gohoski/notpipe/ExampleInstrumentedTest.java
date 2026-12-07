@@ -1,7 +1,5 @@
 package io.github.gohoski.notpipe;
 
-import static junit.framework.Assert.assertEquals;
-
 /**
  * Instrumented test, which will execute on an Android device.
  *

@@ -62,6 +62,7 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
     private static final int REQUEST_LOGIN = 1001;
     private static final long CACHE_CLEAR_INTERVAL = 24L * 60L * 60L * 1000L;
     private static final long CACHE_MAX_AGE = 24L * 60L * 60L * 1000L;
+    private static final int MAX_HISTORY_STRIP_ITEMS = 25;
 
     private VideoAdapter adapter;
     private List<VideoInfo> videos;
@@ -360,7 +361,7 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
             setAdapterForView(listView, adapter);
         }
 
-        TabHost tabHost = (TabHost) findViewById(R.id.tabHost);
+        TabHost tabHost = findViewById(R.id.tabHost);
         if (tabHost != null) {
             tabHost.setup();
 
@@ -421,18 +422,18 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
 
         setupSubscriptionsList();
 
-        meStatus = (TextView) findViewById(R.id.me_status);
+        meStatus = findViewById(R.id.me_status);
         meChannelRow = findViewById(R.id.me_channel_row);
-        meChannelIcon = (ImageView) findViewById(R.id.me_channel_icon);
-        meChannelTitle = (TextView) findViewById(R.id.me_channel_title);
+        meChannelIcon = findViewById(R.id.me_channel_icon);
+        meChannelTitle = findViewById(R.id.me_channel_title);
         meChannelLoading = findViewById(R.id.me_channel_loading);
         meLoginBtn = findViewById(R.id.btn_me_login);
         meLogoutBtn = findViewById(R.id.btn_me_logout);
-        meHistoryTitle = (TextView) findViewById(R.id.me_history_title);
+        meHistoryTitle = findViewById(R.id.me_history_title);
         meHistoryLoading = findViewById(R.id.me_history_loading);
-        meHistoryEmpty = (TextView) findViewById(R.id.me_history_empty);
+        meHistoryEmpty = findViewById(R.id.me_history_empty);
         meHistoryScroll = findViewById(R.id.me_history_scroll);
-        meHistoryStrip = (LinearLayout) findViewById(R.id.me_history_strip);
+        meHistoryStrip = findViewById(R.id.me_history_strip);
 
         if (meLoginBtn != null) {
             meLoginBtn.setOnClickListener(new View.OnClickListener() {
@@ -481,20 +482,40 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
         super.onStop();
         channelsStripHandler.removeCallbacks(channelsStripCheckRunnable);
         // detach bitmaps while MainActivity is in the background
-        if (listView != null) {
+        if (listView != null && adapter != null) {
             for (int i = 0; i < listView.getChildCount(); i++) {
-                View child = listView.getChildAt(i);
-                if (adapter != null) {
-                    adapter.resetImageView(child);
-                }
+                adapter.resetImageView(listView.getChildAt(i));
             }
+        }
+        if (subscriptionsListView != null && subscriptionsAdapter != null) {
+            for (int i = 0; i < subscriptionsListView.getChildCount(); i++) {
+                subscriptionsAdapter.resetImageView(subscriptionsListView.getChildAt(i));
+            }
+        }
+        for (int i = 0; i < channelTiles.size(); i++) {
+            ChannelTile tile = channelTiles.get(i);
+            if (tile != null) {
+                tile.iconRequested = false;
+                ImageLoader.releaseView(tile.thumb);
+            }
+        }
+        for (int i = 0; i < historyTiles.size(); i++) {
+            HistoryTile tile = historyTiles.get(i);
+            if (tile != null) {
+                tile.thumbRequested = false;
+                ImageLoader.releaseView(tile.thumb);
+            }
+        }
+        ImageLoader.releaseView(meChannelIcon);
+        if (ImageLoader.isLowRam()) {
+            ImageLoader.clearCache();
         }
     }
 
     private View createTabIndicator(String title, int iconResId) {
         View view = LayoutInflater.from(this).inflate(R.layout.tab_indicator, null);
-        ImageView icon = (ImageView) view.findViewById(R.id.tab_icon);
-        TextView text = (TextView) view.findViewById(R.id.tab_title);
+        ImageView icon = view.findViewById(R.id.tab_icon);
+        TextView text = view.findViewById(R.id.tab_title);
 
         if (iconResId != 0) {
             icon.setImageResource(iconResId);
@@ -610,7 +631,12 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
         }
         updateYouTab();
         if (historyLoaded && historyVideos != null) {
-            populateHistoryStrip();
+            if (meHistoryStrip != null && meHistoryStrip.getChildCount() == 0) {
+                populateHistoryStrip();
+            } else {
+                updateHistoryUI();
+                checkVisibleHistoryItems();
+            }
         }
         updateSubscriptionsUI();
         channelsStripHandler.removeCallbacks(channelsStripCheckRunnable);
@@ -656,10 +682,10 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
 
     private void setupSubscriptionsList() {
         channelsHeader = findViewById(R.id.channels_header);
-        channelsStrip = (LinearLayout) findViewById(R.id.channels_strip);
+        channelsStrip =  findViewById(R.id.channels_strip);
 
         try {
-            subscriptionsListView = (ListView) findViewById(R.id.subscriptions_list);
+            subscriptionsListView = findViewById(R.id.subscriptions_list);
         } catch (ClassCastException e) {
             subscriptionsListView = null;
         }
@@ -1152,7 +1178,8 @@ public class MainActivity extends Activity implements InstancesUpdater.OnInstanc
             return;
         }
         LayoutInflater inflater = getLayoutInflater();
-        for (int i = 0; i < historyVideos.size(); i++) {
+        int limit = Math.min(historyVideos.size(), MAX_HISTORY_STRIP_ITEMS);
+        for (int i = 0; i < limit; i++) {
             final VideoInfo video = historyVideos.get(i);
             if (video == null) continue;
             View row = inflater.inflate(R.layout.item_history, meHistoryStrip, false);

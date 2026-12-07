@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -227,14 +228,14 @@ public class HttpClient {
      */
     private static String streamToString(InputStream is) throws IOException {
         if (is == null) return "";
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        InputStreamReader reader = new InputStreamReader(is, "UTF-8");
+        StringBuilder sb = new StringBuilder(4096);
+        char[] buf = new char[4096];
         int nRead;
-        byte[] data = new byte[1024];
-        while ((nRead = is.read(data, 0, data.length)) != -1) {
-            buffer.write(data, 0, nRead);
+        while ((nRead = reader.read(buf, 0, buf.length)) != -1) {
+            sb.append(buf, 0, nRead);
         }
-        buffer.flush();
-        return new String(buffer.toByteArray(), "UTF-8");
+        return sb.toString();
     }
 
     /**

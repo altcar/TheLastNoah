@@ -222,6 +222,9 @@ public class VideoActivity extends Activity {
             api = VideoCache.getMetadataInstance();
             onVideoDataLoaded(VideoCache.getVideo());
         } else {
+            if (ImageLoader.isLowRam()) {
+                VideoCache.clearAll();
+            }
             loadVideoTask = new LoadVideoTask();
             loadVideoTask.execute(videoId);
         }
@@ -562,13 +565,15 @@ public class VideoActivity extends Activity {
     private boolean hasSoftwareKeys() {
         if (NotPipe.SDK < 14) return false;
         try {
+            // If the device has physical Menu and Back buttons, it does not use an on-screen nav bar.
+            // This prevents the black bar glitch on devices like Samsung tablets.
             Class viewConfigurationClass = Class.forName("android.view.ViewConfiguration");
             android.view.ViewConfiguration viewConfig = (android.view.ViewConfiguration) viewConfigurationClass
                     .getMethod("get", Context.class).invoke(null, this);
             boolean hasMenuKey = ((Boolean) viewConfig.getClass().getMethod("hasPermanentMenuKey").invoke(viewConfig));
             Class keyCharacterMapClass = Class.forName("android.view.KeyCharacterMap");
             boolean hasBackKey = ((Boolean) keyCharacterMapClass.getMethod("deviceHasKey", int.class)
-                    .invoke(null, Integer.valueOf(KeyEvent.KEYCODE_BACK))).booleanValue();
+                    .invoke(null, KeyEvent.KEYCODE_BACK));
             return !hasMenuKey && !hasBackKey;
         } catch (Exception e) {
             return true;

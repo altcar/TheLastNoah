@@ -40,12 +40,21 @@ public class ImageLoader {
     private static final int MAX_FAILED_CACHE_SIZE = 64;
     private static final long FAILED_URL_TTL = 5L * 60L * 1000L;
 
-    private static final int MAX_CACHE_SIZE = 32;
-    private static final long MAX_CACHE_BYTES = Math.max(4L * 1024L * 1024L, Runtime.getRuntime().maxMemory() / 6);
+    private static final long MAX_HEAP = Runtime.getRuntime().maxMemory();
+    private static final boolean LOW_RAM = MAX_HEAP <= 24L * 1024L * 1024L;
+    private static final int MAX_CACHE_SIZE = LOW_RAM ? 16 : 32;
+    private static final long MAX_CACHE_BYTES = LOW_RAM
+            ? (MAX_HEAP / 10)
+            : Math.max(4L * 1024L * 1024L, MAX_HEAP / 6);
     private static final int MAX_THUMB_DIM = 480;
     private static final int MAX_AVATAR_DIM = 96;
     private static long cacheBytes = 0;
-    private static final ExecutorService executor = Executors.newFixedThreadPool(4);
+    private static final ExecutorService executor = Executors.newFixedThreadPool(LOW_RAM ? 2 : 4);
+
+    public static boolean isLowRam() {
+        return LOW_RAM;
+    }
+
     private static final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     interface ImageLoaderCallback {

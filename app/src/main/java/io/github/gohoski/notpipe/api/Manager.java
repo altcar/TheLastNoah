@@ -346,8 +346,9 @@ public class Manager {
                 try {
                     return method.invoke(currentInstance, args);
                 } catch (InvocationTargetException e) {
-                    if (e.getCause() instanceof ContentUnavailableException) {
-                        throw e.getCause();
+                    Throwable cause = e.getCause();
+                    if (cause instanceof ContentUnavailableException || cause instanceof OutOfMemoryError) {
+                        throw cause;
                     }
                     e.printStackTrace();
                     lastError = e.getCause();

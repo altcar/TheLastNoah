@@ -8,13 +8,12 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-
-import io.github.gohoski.notpipe.NotPipe;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Runs one background operation and delivers its callbacks on the main thread. */
 public abstract class LegacyTask<Params, Progress, Result> {
@@ -23,9 +22,20 @@ public abstract class LegacyTask<Params, Progress, Result> {
     }
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-    private static final Executor EXECUTOR = NotPipe.SDK >= 4 && NotPipe.SDK < 11
-            ? new ThreadPoolExecutor(5, 128, 1L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>(10))
-            : Executors.newSingleThreadExecutor();
+    private static final Executor EXECUTOR = new ThreadPoolExecutor(
+            0,
+            Integer.MAX_VALUE,
+            30L,
+            TimeUnit.SECONDS,
+            new SynchronousQueue<Runnable>(),
+            new ThreadFactory() {
+                private final AtomicInteger count = new AtomicInteger(1);
+                @Override
+                public Thread newThread(Runnable r) {
+                    return new Thread(r, "LegacyTask #" + count.getAndIncrement());
+                }
+            }
+    );
 
     private volatile Status status = Status.PENDING;
     private volatile boolean cancelled;
